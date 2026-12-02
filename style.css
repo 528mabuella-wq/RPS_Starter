@@ -1,0 +1,121 @@
+:root {
+  --main-color: #1a6fa8;
+  --accent-color: #f2a900;
+  --page-bg: #f4f6f9;
+  --card-bg: #ffffff;
+  --text-color: #1b1f2a;
+  --win-color: #1e8a4c;
+  --lose-color: #b3261e;
+}
+
+body {
+  background-color: var(--page-bg);
+  color: var(--text-color);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.site-nav {
+  background-color: var(--main-color);
+}
+
+.site-nav .navbar-brand {
+  color: #ffffff;
+  font-weight: bold;
+}
+
+.nav-tag {
+  background-color: var(--accent-color);
+  color: var(--text-color);
+  border-radius: 20px;
+  padding: 4px 12px;
+  font-size: 0.85rem;
+  font-weight: bold;
+}
+
+.hero {
+  background-color: var(--card-bg);
+  padding: 40px 0 28px;
+  border-bottom: 4px solid var(--accent-color);
+}
+
+.score-box {
+  background-color: var(--card-bg);
+  border-radius: 12px;
+  padding: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.score-label {
+  margin: 0;
+  text-transform: uppercase;
+  font-size: 0.8rem;
+  letter-spacing: 1px;
+}
+
+.score-number {
+  margin: 0;
+  font-size: 2.5rem;
+  font-weight: bold;
+  color: var(--main-color);
+}
+
+.choice-card {
+  background-color: var(--card-bg);
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.choice-card img {
+  width: 100%;
+  max-width: 180px;
+}
+
+.vs {
+  font-size: 2rem;
+  font-weight: bold;
+  color: var(--accent-color);
+  margin: 0;
+}
+
+.round-result {
+  font-size: 1.3rem;
+  font-weight: bold;
+  min-height: 2rem;
+}
+
+.btn-choice {
+  background-color: var(--main-color);
+  color: #ffffff;
+  font-weight: bold;
+  padding: 12px;
+  border-radius: 10px;
+}
+
+.btn-choice:hover {
+  background-color: var(--text-color);
+  color: #ffffff;
+}
+
+.win-banner {
+  background-color: var(--card-bg);
+  border: 4px solid var(--accent-color);
+  border-radius: 16px;
+  padding: 28px;
+  margin-top: 24px;
+}
+
+.btn-reset {
+  background-color: var(--accent-color);
+  color: var(--text-color);
+  font-weight: bold;
+  padding: 10px 28px;
+  border-radius: 10px;
+  margin-top: 12px;
+}
+
+.site-footer {
+  padding: 24px 0;
+  font-size: 0.85rem;
+  color: #5b6478;
+}
