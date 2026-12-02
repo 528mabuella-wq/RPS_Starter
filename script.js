@@ -1,3 +1,5 @@
+//Get username to use in site
+
 let playerName = prompt("what is your name?");
 
 if (playerName === "" || playerName === null){
@@ -7,3 +9,4 @@ if (playerName === "" || playerName === null){
 
 document.getElementById('greeting').textContent = "Welcome, " + playerName + "!";
 document.getElementById('playerLabel').textContent = playerName
+
