@@ -25,12 +25,20 @@ let randomNumber = Math.floor(Math.random() * 3)
 let computerChoice
 
 if(randomNumber === 0){
-    computerChoice = 'Rock';
+    computerChoice = 'rock';
 } else if (randomNumber === 1){
-    computerChoice = 'Paper'
+    computerChoice = 'paper'
 }else {
-    computerChoice = 'Scissors'
+    computerChoice = 'scissors'
 }
 console.log("Computers choice: " + computerChoice)
+
+
+
+
+//show choices as images on screen
+
+document.getElementById('playerImg').src = "images/" + playerChoice + ".svg"
+document.getElementById('computerImg').src = "images/" + computerChoice + ".svg"
 
 }
