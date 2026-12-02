@@ -31,6 +31,6 @@ if(randomNumber === 0){
 }else {
     computerChoice = 'Scissors'
 }
-
+console.log("Computers choice: " + computerChoice)
 
 }
