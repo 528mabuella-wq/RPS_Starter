@@ -21,6 +21,10 @@ document.getElementById('playerLabel').textContent = playerName
 
 //function that plays the game
 function playRound(playerChoice){
+    if (playerWins === 2 || computerWins === 2) {
+        return;
+    }
+
     console.log("Player has picked: " + playerChoice)
 
 
@@ -65,4 +69,24 @@ if (playerChoice === computerChoice) {
 document.getElementById('playerScore').textContent = playerWins;
 document.getElementById('computerScore').textContent = computerWins;
 
+if (playerWins === 2 || computerWins === 2) {
+    const winner = playerWins === 2 ? playerName : "Computer";
+    document.getElementById('winMessage').textContent =
+        winner + " wins the series " + playerWins + "-" + computerWins + "!";
+    document.getElementById('winBanner').classList.remove('d-none');
+    document.getElementById('choiceButtons').classList.add('d-none');
 }
+
+}
+
+document.getElementById('resetBtn').addEventListener('click', function () {
+    playerWins = 0;
+    computerWins = 0;
+    document.getElementById('playerScore').textContent = playerWins;
+    document.getElementById('computerScore').textContent = computerWins;
+    document.getElementById('roundResult').textContent = "Pick rock, paper or scissors to start.";
+    document.getElementById('playerImg').src = "images/mystery.svg";
+    document.getElementById('computerImg').src = "images/mystery.svg";
+    document.getElementById('winBanner').classList.add('d-none');
+    document.getElementById('choiceButtons').classList.remove('d-none');
+});
