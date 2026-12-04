@@ -13,6 +13,11 @@ document.getElementById('playerLabel').textContent = playerName
 //Set scoring variables
     let playerWins = 0;
     let computerWins = 0;
+    const winningChoices = {
+        rock: 'scissors',
+        paper: 'rock',
+        scissors: 'paper'
+    };
 
 //function that plays the game
 function playRound(playerChoice){
@@ -46,5 +51,18 @@ const choiceImages = {
 
 document.getElementById('playerImg').src = choiceImages[playerChoice]
 document.getElementById('computerImg').src = choiceImages[computerChoice]
+
+if (playerChoice === computerChoice) {
+    document.getElementById('roundResult').textContent = "It's a tie!";
+} else if (winningChoices[playerChoice] === computerChoice) {
+    playerWins++;
+    document.getElementById('roundResult').textContent = playerName + " wins this round!";
+} else {
+    computerWins++;
+    document.getElementById('roundResult').textContent = "Computer wins this round!";
+}
+
+document.getElementById('playerScore').textContent = playerWins;
+document.getElementById('computerScore').textContent = computerWins;
 
 }
