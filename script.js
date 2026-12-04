@@ -38,7 +38,13 @@ console.log("Computers choice: " + computerChoice)
 
 //show choices as images on screen
 
-document.getElementById('playerImg').src = "images/" + playerChoice + ".svg"
-document.getElementById('computerImg').src = "images/" + computerChoice + ".svg"
+const choiceImages = {
+    rock: "images/Gemini_Generated_Image_wbept5wbept5wbep.png",
+    paper: "images/Gemini_Generated_Image_wtbf64wtbf64wtbf.png",
+    scissors: "images/Gemini_Generated_Image_dn6c1vdn6c1vdn6c.png"
+}
+
+document.getElementById('playerImg').src = choiceImages[playerChoice]
+document.getElementById('computerImg').src = choiceImages[computerChoice]
 
 }
