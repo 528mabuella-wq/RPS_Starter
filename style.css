@@ -12,6 +12,41 @@ body {
   background-color: var(--page-bg);
   color: var(--text-color);
   font-family: Arial, Helvetica, sans-serif;
+  transition: background-color 200ms ease;
+}
+
+body.battle-active {
+  background-color: #3a0c14;
+}
+
+.battle-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse at center, rgba(155, 12, 31, 0.78), rgba(44, 2, 12, 0.96)),
+    repeating-linear-gradient(135deg, transparent 0 34px, rgba(255, 54, 69, 0.12) 34px 36px);
+  transition: opacity 180ms ease, visibility 0s linear 180ms;
+}
+
+body.battle-active .battle-backdrop {
+  visibility: visible;
+  opacity: 1;
+  animation: battle-backdrop-pop 260ms ease-out both;
+  transition-delay: 0s;
+}
+
+body.battle-flash::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  background: rgba(255, 35, 48, 0.48);
+  animation: impact-flash 500ms ease-out forwards;
 }
 
 .site-nav {
@@ -71,6 +106,123 @@ body {
   max-width: 180px;
 }
 
+.battle-stage {
+  position: relative;
+}
+
+body.battle-active .battle-stage {
+  z-index: 5;
+}
+
+.battle-stage img {
+  position: relative;
+  z-index: 1;
+  will-change: transform, opacity, filter;
+}
+
+.battle-stage.is-player-win #playerImg {
+  animation: player-victory 1250ms cubic-bezier(0.2, 0.75, 0.25, 1) forwards;
+}
+
+.battle-stage.is-player-win #computerImg {
+  animation: computer-eliminated 1250ms cubic-bezier(0.2, 0.75, 0.25, 1) forwards;
+}
+
+.battle-stage.is-computer-win #computerImg {
+  animation: computer-victory 1250ms cubic-bezier(0.2, 0.75, 0.25, 1) forwards;
+}
+
+.battle-stage.is-computer-win #playerImg {
+  animation: player-eliminated 1250ms cubic-bezier(0.2, 0.75, 0.25, 1) forwards;
+}
+
+.battle-stage.is-tie #playerImg {
+  animation: player-clash 1250ms ease-in-out forwards;
+}
+
+.battle-stage.is-tie #computerImg {
+  animation: computer-clash 1250ms ease-in-out forwards;
+}
+
+.battle-sparks {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 2;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.battle-spark {
+  position: absolute;
+  width: var(--spark-size);
+  height: var(--spark-size);
+  border-radius: 50%;
+  background: var(--spark-color);
+  box-shadow: 0 0 12px 3px var(--spark-color);
+  animation: spark-burst 650ms ease-out forwards;
+}
+
+@keyframes impact-flash {
+  0% { opacity: 0; }
+  20% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes battle-backdrop-pop {
+  from { opacity: 0; }
+  35% { opacity: 1; }
+  to { opacity: 1; }
+}
+
+@keyframes spark-burst {
+  from { transform: translate(0, 0) scale(1); opacity: 1; }
+  to { transform: translate(var(--spark-x), var(--spark-y)) scale(0); opacity: 0; }
+}
+
+@keyframes player-victory {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  42% { transform: var(--battle-shift) scale(1.08); filter: drop-shadow(0 0 12px #ffcc55); }
+  55% { transform: var(--battle-shift) scale(1.16); }
+  78% { transform: translate(0, 0) scale(1.13); }
+  88% { transform: translateY(-12px) scale(1.2); filter: drop-shadow(0 0 16px #ffcc55); }
+}
+
+@keyframes computer-victory {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  42% { transform: var(--battle-shift) scale(1.08); filter: drop-shadow(0 0 12px #ffcc55); }
+  55% { transform: var(--battle-shift) scale(1.16); }
+  78% { transform: translate(0, 0) scale(1.13); }
+  88% { transform: translateY(-12px) scale(1.2); filter: drop-shadow(0 0 16px #ffcc55); }
+}
+
+@keyframes player-eliminated {
+  0%, 42% { transform: translate(0, 0) scale(1); opacity: 1; }
+  55% { transform: var(--battle-shift) scale(0.9); opacity: 1; }
+  100% { transform: translateY(90px) rotate(24deg) scale(0.25); opacity: 0; }
+}
+
+@keyframes computer-eliminated {
+  0%, 42% { transform: translate(0, 0) scale(1); opacity: 1; }
+  55% { transform: var(--battle-shift) scale(0.9); opacity: 1; }
+  100% { transform: translateY(90px) rotate(-24deg) scale(0.25); opacity: 0; }
+}
+
+@keyframes player-clash {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  42% { transform: var(--battle-shift) scale(1.08); filter: drop-shadow(0 0 10px #ffcc55); }
+  55% { transform: var(--battle-shift) scale(1.12); }
+  78% { transform: translate(0, 0) scale(1); }
+}
+
+@keyframes computer-clash {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  42% { transform: var(--battle-shift) scale(1.08); filter: drop-shadow(0 0 10px #ffcc55); }
+  55% { transform: var(--battle-shift) scale(1.12); }
+  78% { transform: translate(0, 0) scale(1); }
+}
+
 .vs {
   font-size: 2rem;
   font-weight: bold;
@@ -118,4 +270,36 @@ body {
   padding: 24px 0;
   font-size: 0.85rem;
   color: #5b6478;
+}
+
+@media (min-width: 768px) {
+  #playerImg {
+    --battle-shift: translateX(110%);
+  }
+
+  #computerImg {
+    --battle-shift: translateX(-110%);
+  }
+}
+
+@media (max-width: 767.98px) {
+  #playerImg {
+    --battle-shift: translateY(140px);
+  }
+
+  #computerImg {
+    --battle-shift: translateY(-140px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body {
+    transition: none;
+  }
+
+  .battle-backdrop,
+  body.battle-active .battle-backdrop {
+    animation: none;
+    transition: none;
+  }
 }

@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div class="battle-backdrop" aria-hidden="true"></div>
 
   <nav class="navbar site-nav">
     <div class="container">
@@ -40,7 +41,7 @@
       </div>
     </section>
 
-    <section class="row align-items-center text-center g-3">
+    <section class="row align-items-center text-center g-3 battle-stage" id="battleStage">
       <div class="col-12 col-md-5">
         <div class="choice-card">
           <h2 class="h5" id="playerLabel">Player</h2>
@@ -58,7 +59,7 @@
       </div>
     </section>
 
-    <p class="round-result text-center my-4" id="roundResult">Pick rock, paper or scissors to start.</p>
+    <p class="round-result text-center my-4" id="roundResult" aria-live="polite">Pick rock, paper or scissors to start.</p>
 
     <section class="row justify-content-center g-2 text-center" id="choiceButtons">
       <div class="col-12 col-sm-4 col-md-3">
