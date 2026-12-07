@@ -1,3 +1,4 @@
+/* Shared color palette for the page and battle effects. */
 :root {
   --main-color: #1a6fa8;
   --accent-color: #f2a900;
@@ -8,6 +9,7 @@
   --lose-color: #b3261e;
 }
 
+/* Default page background, text color, and typeface. */
 body {
   background-color: var(--page-bg);
   color: var(--text-color);
@@ -15,6 +17,7 @@ body {
   transition: background-color 200ms ease;
 }
 
+/* Dark red battle-mode background and full-screen effect layers. */
 body.battle-active {
   background-color: #3a0c14;
 }
@@ -32,10 +35,120 @@ body.battle-active {
   transition: opacity 180ms ease, visibility 0s linear 180ms;
 }
 
+/* Moving scanlines and caution stripes add depth to the alert screen. */
+.battle-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.28;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 3px,
+    rgba(8, 0, 4, 0.5) 3px 5px
+  );
+  animation: scanline-drift 4s linear infinite;
+}
+
+.battle-backdrop::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 10px;
+  opacity: 0.9;
+  background: repeating-linear-gradient(135deg, #ff3b4e 0 12px, #19070b 12px 24px);
+  box-shadow: 0 calc(100vh - 10px) 0 #ff3b4e;
+}
+
+/* The alert frame and status labels stay at the screen edges. */
 body.battle-active .battle-backdrop {
   visibility: visible;
   opacity: 1;
   animation: battle-backdrop-pop 260ms ease-out both;
+  transition-delay: 0s;
+}
+
+.kill-screen-frame {
+  position: absolute;
+  inset: 14px;
+  border: 1px solid rgba(255, 139, 148, 0.5);
+  box-shadow: inset 0 0 50px rgba(255, 30, 52, 0.1), 0 0 24px rgba(255, 30, 52, 0.12);
+}
+
+.kill-screen-topline,
+.kill-screen-bottomline {
+  position: absolute;
+  left: clamp(24px, 5vw, 72px);
+  right: clamp(24px, 5vw, 72px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  color: #fff3f4;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-shadow: 0 0 12px rgba(255, 70, 85, 0.85);
+}
+
+.kill-screen-topline {
+  top: clamp(30px, 6vh, 58px);
+}
+
+.kill-screen-bottomline {
+  bottom: clamp(30px, 6vh, 58px);
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 139, 148, 0.5);
+}
+
+.kill-screen-label {
+  padding: 10px 15px;
+  border-left: 4px solid #ff4c5f;
+  background: linear-gradient(90deg, rgba(120, 5, 23, 0.9), rgba(120, 5, 23, 0));
+}
+
+.kill-screen-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kill-screen-live span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ff5263;
+  box-shadow: 0 0 12px #ff5263;
+  animation: live-pulse 800ms ease-in-out infinite alternate;
+}
+
+.kill-screen-status {
+  color: #ffb6bd;
+  text-align: right;
+}
+
+/* Large transparent artwork centered behind the choices. */
+.battle-popup-image {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin-top: 0;
+  z-index: 0;
+  width: min(100vw, 1200px);
+  max-height: 80vh;
+  object-fit: contain;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -50%);
+  transition: opacity 180ms ease, visibility 0s linear 180ms;
+}
+
+body.battle-active .battle-popup-image {
+  visibility: visible;
+  animation: battle-popup-pop 1250ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
   transition-delay: 0s;
 }
 
@@ -67,12 +180,14 @@ body.battle-flash::after {
   font-weight: bold;
 }
 
+/* Greeting area displayed before and after each focused battle. */
 .hero {
   background-color: var(--card-bg);
   padding: 40px 0 28px;
   border-bottom: 4px solid var(--accent-color);
 }
 
+/* Score cards show each side's accumulated wins. */
 .score-box {
   background-color: var(--card-bg);
   border-radius: 12px;
@@ -94,6 +209,7 @@ body.battle-flash::after {
   color: var(--main-color);
 }
 
+/* White choice cards hold player and computer move images. */
 .choice-card {
   background-color: var(--card-bg);
   border-radius: 16px;
@@ -101,20 +217,62 @@ body.battle-flash::after {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
+/* Choice images scale to fit their cards without growing too wide. */
 .choice-card img {
   width: 100%;
   max-width: 180px;
 }
 
+/* The focused battle scene hides the rest of the page until the round ends. */
 .battle-stage {
   position: relative;
 }
 
 body.battle-active .battle-stage {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: min(calc(100vw - 24px), 1140px);
+  margin: 0;
+  transform: translate(-50%, -50%);
   z-index: 5;
+  isolation: isolate;
 }
 
-.battle-stage img {
+body.battle-active > .site-nav,
+body.battle-active > .hero,
+body.battle-active > main > section:not(.battle-stage),
+body.battle-active > main > .round-result,
+body.battle-active > .site-footer {
+  visibility: hidden;
+}
+
+body.battle-active .battle-stage .choice-card {
+  background: transparent;
+  box-shadow: none;
+}
+
+body.battle-active .battle-stage h2,
+body.battle-active .battle-stage .vs {
+  visibility: hidden;
+}
+
+/* Short screen shake at the collision point. */
+.battle-stage.battle-impact {
+  animation: battle-stage-shake 360ms ease-in-out;
+}
+
+body.battle-active .battle-stage #playerImg,
+body.battle-active .battle-stage #computerImg {
+  z-index: 2;
+}
+
+body.battle-active .battle-sparks {
+  z-index: 3;
+}
+
+.battle-stage #playerImg,
+.battle-stage #computerImg {
   position: relative;
   z-index: 1;
   will-change: transform, opacity, filter;
@@ -154,6 +312,20 @@ body.battle-active .battle-stage {
   pointer-events: none;
 }
 
+/* Expanding ring and randomized particle burst at the moment of impact. */
+.battle-impact-ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 34px;
+  height: 34px;
+  border: 3px solid rgba(255, 244, 163, 0.95);
+  border-radius: 50%;
+  box-shadow: 0 0 24px rgba(255, 120, 55, 0.9), inset 0 0 12px rgba(255, 244, 163, 0.8);
+  transform: translate(-50%, -50%) scale(0.35);
+  animation: impact-ring 760ms cubic-bezier(0.12, 0.7, 0.25, 1) forwards;
+}
+
 .battle-spark {
   position: absolute;
   width: var(--spark-size);
@@ -164,6 +336,12 @@ body.battle-active .battle-stage {
   animation: spark-burst 650ms ease-out forwards;
 }
 
+.battle-spark.is-star {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 62% 36%, 100% 50%, 62% 64%, 50% 100%, 38% 64%, 0 50%, 38% 36%);
+}
+
+/* Brief flash, backdrop motion, and impact movement. */
 @keyframes impact-flash {
   0% { opacity: 0; }
   20% { opacity: 1; }
@@ -176,11 +354,38 @@ body.battle-active .battle-stage {
   to { opacity: 1; }
 }
 
+@keyframes battle-popup-pop {
+  0% { opacity: 0; filter: drop-shadow(0 0 0 rgba(255, 75, 85, 0)); }
+  18% { opacity: 1; filter: drop-shadow(0 0 18px rgba(255, 75, 85, 0.9)); }
+  34%, 100% { opacity: 1; filter: drop-shadow(0 0 8px rgba(255, 75, 85, 0.65)); }
+}
+
 @keyframes spark-burst {
   from { transform: translate(0, 0) scale(1); opacity: 1; }
   to { transform: translate(var(--spark-x), var(--spark-y)) scale(0); opacity: 0; }
 }
 
+@keyframes impact-ring {
+  to { transform: translate(-50%, -50%) scale(7); opacity: 0; }
+}
+
+@keyframes scanline-drift {
+  to { background-position: 0 24px; }
+}
+
+@keyframes live-pulse {
+  to { opacity: 0.35; transform: scale(0.75); }
+}
+
+@keyframes battle-stage-shake {
+  0%, 100% { translate: 0 0; }
+  20% { translate: -8px 3px; }
+  40% { translate: 7px -2px; }
+  60% { translate: -5px 1px; }
+  80% { translate: 3px 0; }
+}
+
+/* Win, loss, and tie animations for the selected hand images. */
 @keyframes player-victory {
   0%, 100% { transform: translate(0, 0) scale(1); }
   42% { transform: var(--battle-shift) scale(1.08); filter: drop-shadow(0 0 12px #ffcc55); }
@@ -223,6 +428,7 @@ body.battle-active .battle-stage {
   78% { transform: translate(0, 0) scale(1); }
 }
 
+/* Result text, controls, series banner, and footer styles. */
 .vs {
   font-size: 2rem;
   font-weight: bold;
@@ -272,27 +478,120 @@ body.battle-active .battle-stage {
   color: #5b6478;
 }
 
-@media (min-width: 768px) {
-  #playerImg {
-    --battle-shift: translateX(110%);
+/* Compact the normal game and arrange its controls for narrow screens. */
+@media (max-width: 575.98px) {
+  .battle-stage {
+    --bs-gutter-x: 0.75rem;
+    --bs-gutter-y: 0.75rem;
   }
 
-  #computerImg {
-    --battle-shift: translateX(-110%);
+  .battle-stage > .col-12.col-md-5 {
+    flex: 0 0 42%;
+    width: 42%;
+  }
+
+  .battle-stage > .col-12.col-md-2 {
+    flex: 0 0 16%;
+    width: 16%;
+  }
+
+  .site-nav .navbar-brand {
+    font-size: 1rem;
+  }
+
+  .nav-tag {
+    padding: 3px 9px;
+    font-size: 0.75rem;
+  }
+
+  .hero {
+    padding: 24px 0 18px;
+  }
+
+  .hero h1 {
+    font-size: 1.75rem;
+  }
+
+  .hero .lead {
+    margin-bottom: 0;
+    font-size: 0.95rem;
+  }
+
+  main.container.my-4 {
+    margin-top: 1rem !important;
+    margin-bottom: 1rem !important;
+  }
+
+  .score-box {
+    padding: 8px 6px;
+  }
+
+  .score-number {
+    font-size: 2rem;
+  }
+
+  .choice-card {
+    padding: 10px 6px;
+  }
+
+  .choice-card h2 {
+    font-size: 0.9rem;
+  }
+
+  .choice-card img {
+    max-width: 108px;
+  }
+
+  .vs {
+    font-size: 1.6rem;
+  }
+
+  .round-result {
+    margin: 1rem 0 !important;
+    font-size: 1.1rem;
+  }
+
+  #choiceButtons > div {
+    flex: 0 0 33.333%;
+    width: 33.333%;
+  }
+
+  .btn-choice {
+    padding: 10px 6px;
+    font-size: 0.88rem;
+  }
+
+  .kill-screen-frame {
+    inset: 8px;
+  }
+
+  .kill-screen-topline,
+  .kill-screen-bottomline {
+    right: 20px;
+    left: 20px;
+    gap: 8px;
+    font-size: 0.62rem;
+    letter-spacing: 0.08em;
+  }
+
+  .kill-screen-label {
+    padding: 8px 10px;
+  }
+
+  .site-footer {
+    padding: 16px 0;
   }
 }
 
-@media (max-width: 767.98px) {
-  #playerImg {
-    --battle-shift: translateY(140px);
-  }
-
-  #computerImg {
-    --battle-shift: translateY(-140px);
+/* Keep the choices side by side on small screens during the focused battle. */
+@media (max-width: 575.98px) {
+  body.battle-active .battle-stage .choice-card {
+    padding: 6px 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Keep the battle readable without continuous decorative motion. */
   body {
     transition: none;
   }
@@ -301,5 +600,13 @@ body.battle-active .battle-stage {
   body.battle-active .battle-backdrop {
     animation: none;
     transition: none;
+  }
+
+  .battle-backdrop::before,
+  .kill-screen-live span,
+  .battle-stage.battle-impact,
+  .battle-impact-ring,
+  .battle-spark {
+    animation: none;
   }
 }

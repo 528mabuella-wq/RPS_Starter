@@ -8,8 +8,20 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="battle-backdrop" aria-hidden="true"></div>
+  <!-- Full-screen alert graphics shown only while a battle is active. -->
+  <div class="battle-backdrop" aria-hidden="true">
+    <div class="kill-screen-frame"></div>
+    <div class="kill-screen-topline">
+      <span class="kill-screen-label">BATTLE ALERT</span>
+      <span class="kill-screen-live"><span></span> LIVE FEED</span>
+    </div>
+    <div class="kill-screen-bottomline">
+      <span>ELIMINATION SEQUENCE</span>
+      <span class="kill-screen-status">COMBAT IN PROGRESS</span>
+    </div>
+  </div>
 
+  <!-- Site title and series format. -->
   <nav class="navbar site-nav">
     <div class="container">
       <span class="navbar-brand">Rock Paper Scissors</span>
@@ -17,6 +29,7 @@
     </div>
   </nav>
 
+  <!-- Player greeting and instructions for the best-of-three series. -->
   <header class="hero text-center">
     <div class="container">
       <h1 id="greeting">Welcome, Player!</h1>
@@ -26,6 +39,7 @@
 
   <main class="container my-4">
 
+    <!-- Round totals are updated after each battle animation finishes. -->
     <section class="row justify-content-center text-center mb-4">
       <div class="col-6 col-md-3">
         <div class="score-box">
@@ -41,7 +55,9 @@
       </div>
     </section>
 
+    <!-- Choice images and the popup artwork share the animated battle stage. -->
     <section class="row align-items-center text-center g-3 battle-stage" id="battleStage">
+      <img class="battle-popup-image" src="images/among-us-popup.png" alt="" aria-hidden="true">
       <div class="col-12 col-md-5">
         <div class="choice-card">
           <h2 class="h5" id="playerLabel">Player</h2>
@@ -59,8 +75,10 @@
       </div>
     </section>
 
+    <!-- Announces each round result to players and assistive technology. -->
     <p class="round-result text-center my-4" id="roundResult" aria-live="polite">Pick rock, paper or scissors to start.</p>
 
+    <!-- Buttons let the player choose a move for the next round. -->
     <section class="row justify-content-center g-2 text-center" id="choiceButtons">
       <div class="col-12 col-sm-4 col-md-3">
         <button class="btn btn-choice w-100" id="rockBtn" onclick = "playRound('rock')">Rock</button>
@@ -73,6 +91,7 @@
       </div>
     </section>
 
+    <!-- Appears when either side wins two rounds and offers a series reset. -->
     <section class="win-banner text-center d-none" id="winBanner">
       <h2 id="winMessage">Series over!</h2>
       <button class="btn btn-reset" id="resetBtn">Play Again</button>
@@ -80,10 +99,12 @@
 
   </main>
 
+  <!-- Small site credit beneath the game. -->
   <footer class="site-footer text-center">
     <p>Monthly Website #3</p>
   </footer>
 
+  <!-- Loads the game rules, score handling, and battle effects. -->
   <script src="script.js"></script>
 </body>
 </html>

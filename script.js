@@ -1,4 +1,4 @@
-//Get username to use in site
+// Ask for a player name and provide a fallback if the prompt is blank or cancelled.
 
 let playerName = prompt("what is your name?");
 
@@ -10,7 +10,7 @@ if (playerName === "" || playerName === null){
 document.getElementById('greeting').textContent = "Welcome, " + playerName + "!";
 document.getElementById('playerLabel').textContent = playerName
 
-//Set scoring variables
+// Track the series score, input lock, and moves that beat each other.
     let playerWins = 0;
     let computerWins = 0;
     let roundInProgress = false;
@@ -20,6 +20,7 @@ document.getElementById('playerLabel').textContent = playerName
         scissors: 'paper'
     };
 
+// Reuse the existing move art and cache elements that the game updates.
 const choiceImages = {
     rock: "images/Gemini_Generated_Image_wbept5wbept5wbep.png",
     paper: "images/Gemini_Generated_Image_wtbf64wtbf64wtbf.png",
@@ -31,8 +32,9 @@ const battleStage = document.getElementById('battleStage');
 const choiceButtons = document.querySelectorAll('#choiceButtons button');
 
 function clearBattleAnimation() {
+    // Remove the previous round's classes and temporary particle elements.
     document.body.classList.remove('battle-active', 'battle-flash');
-    battleStage.classList.remove('is-player-win', 'is-computer-win', 'is-tie');
+    battleStage.classList.remove('is-player-win', 'is-computer-win', 'is-tie', 'battle-impact');
     const sparks = battleStage.querySelector('.battle-sparks');
     if (sparks) {
         sparks.remove();
@@ -40,18 +42,25 @@ function clearBattleAnimation() {
 }
 
 function createSparks() {
+    // Build the impact ring and a randomized burst of glowing sparks.
     const sparks = document.createElement('div');
     sparks.className = 'battle-sparks';
     const colors = ['#fff4a3', '#ffb347', '#ff5263', '#ffffff'];
+    const ring = document.createElement('span');
+    ring.className = 'battle-impact-ring';
+    sparks.appendChild(ring);
 
-    for (let index = 0; index < 16; index++) {
+    for (let index = 0; index < 32; index++) {
         const spark = document.createElement('span');
-        const angle = (Math.PI * 2 * index) / 16 + Math.random() * 0.25;
-        const distance = 55 + Math.random() * 75;
+        const angle = (Math.PI * 2 * index) / 32 + Math.random() * 0.2;
+        const distance = 70 + Math.random() * 130;
         spark.className = 'battle-spark';
+        if (index % 4 === 0) {
+            spark.classList.add('is-star');
+        }
         spark.style.setProperty('--spark-x', `${Math.cos(angle) * distance}px`);
         spark.style.setProperty('--spark-y', `${Math.sin(angle) * distance}px`);
-        spark.style.setProperty('--spark-size', `${3 + Math.random() * 5}px`);
+        spark.style.setProperty('--spark-size', `${4 + Math.random() * 7}px`);
         spark.style.setProperty('--spark-color', colors[index % colors.length]);
         sparks.appendChild(spark);
     }
@@ -59,8 +68,9 @@ function createSparks() {
     battleStage.appendChild(sparks);
 }
 
-//function that plays the game
+// Resolve a round only after its battle animation has finished.
 async function playRound(playerChoice){
+    // Ignore repeated input during a battle or after the series is decided.
     if (roundInProgress || playerWins === 2 || computerWins === 2) {
         return;
     }
@@ -75,7 +85,7 @@ async function playRound(playerChoice){
     console.log("Player has picked: " + playerChoice)
 
 
-//get computer's choice//
+// Pick the computer's move from the three available choices.
 
 let randomNumber = Math.floor(Math.random() * 3)
 let computerChoice
@@ -90,8 +100,7 @@ if(randomNumber === 0){
 console.log("Computers choice: " + computerChoice)
 
 
-//show choices as images on screen
-
+    // Show both choices and wait until their image files are decoded.
     playerImage.src = choiceImages[playerChoice];
     playerImage.alt = `${playerChoice} chosen by ${playerName}`;
     computerImage.src = choiceImages[computerChoice];
@@ -110,6 +119,19 @@ console.log("Computers choice: " + computerChoice)
         return;
     }
 
+    // Aim each image at the midpoint so they meet on desktop and mobile.
+    const playerBounds = playerImage.getBoundingClientRect();
+    const computerBounds = computerImage.getBoundingClientRect();
+    const playerCenterX = playerBounds.left + playerBounds.width / 2;
+    const playerCenterY = playerBounds.top + playerBounds.height / 2;
+    const computerCenterX = computerBounds.left + computerBounds.width / 2;
+    const computerCenterY = computerBounds.top + computerBounds.height / 2;
+    const clashCenterX = (playerCenterX + computerCenterX) / 2;
+    const clashCenterY = (playerCenterY + computerCenterY) / 2;
+    playerImage.style.setProperty('--battle-shift', `translate(${clashCenterX - playerCenterX}px, ${clashCenterY - playerCenterY}px)`);
+    computerImage.style.setProperty('--battle-shift', `translate(${clashCenterX - computerCenterX}px, ${clashCenterY - computerCenterY}px)`);
+
+    // Determine the winner without changing the score yet.
     let outcome;
     if (playerChoice === computerChoice) {
         outcome = 'tie';
@@ -119,13 +141,16 @@ console.log("Computers choice: " + computerChoice)
         outcome = 'computer-win';
     }
 
+    // Apply the class change now so a repeated outcome restarts its animation.
     void battleStage.offsetWidth;
     battleStage.classList.add(`is-${outcome}`);
     await new Promise(resolve => window.setTimeout(resolve, 420));
     document.body.classList.add('battle-flash');
+    battleStage.classList.add('battle-impact');
     createSparks();
     await new Promise(resolve => window.setTimeout(resolve, 830));
 
+    // Award at most one point after the animation; ties leave scores unchanged.
     if (outcome === 'player-win') {
         playerWins++;
         document.getElementById('roundResult').textContent = 'YOU WIN!';
@@ -144,6 +169,7 @@ console.log("Computers choice: " + computerChoice)
     roundInProgress = false;
     choiceButtons.forEach(button => button.disabled = false);
 
+    // Show the series banner as soon as either side reaches two wins.
     if (playerWins === 2 || computerWins === 2) {
         const winner = playerWins === 2 ? playerName : "Computer";
         document.getElementById('winMessage').textContent =
@@ -155,6 +181,7 @@ console.log("Computers choice: " + computerChoice)
 }
 
 document.getElementById('resetBtn').addEventListener('click', function () {
+    // Restore the opening state so a new best-of-three series can begin.
     playerWins = 0;
     computerWins = 0;
     document.getElementById('playerScore').textContent = playerWins;
