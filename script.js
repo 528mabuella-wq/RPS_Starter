@@ -761,6 +761,7 @@ function finishPublicMatch(data) {
         data.you_won_match
             ? 'You won the match and your payout has been credited, including any active Money boost.'
             : 'The match is over. Start a new search whenever you are ready.';
+    window.dispatchEvent(new Event('game:quests-changed'));
     updatePublicMatchButton();
     void refreshPublicLobbyPlayers();
 }

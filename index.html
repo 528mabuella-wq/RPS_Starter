@@ -333,6 +333,25 @@
     </section>
   </dialog>
 
+  <dialog class="quest-board-dialog" id="questBoardDialog" aria-labelledby="questBoardTitle">
+    <section class="quest-board-panel">
+      <header class="quest-board-heading">
+        <div>
+          <p class="eyebrow">DAILY CHALLENGES</p>
+          <h2 id="questBoardTitle">Quest board</h2>
+        </div>
+        <button class="settings-close" id="questBoardClose" type="button" aria-label="Close quest board">×</button>
+      </header>
+      <p class="quest-board-status" id="questBoardStatus"></p>
+      <p class="quest-board-message" id="questBoardMessage" role="status" aria-live="polite"></p>
+      <div class="quest-board-grid" id="questBoardGrid"></div>
+      <footer class="quest-board-footer">
+        <p>Quest progress is verified by the game and refreshes daily at midnight UTC.</p>
+        <button class="daily-rewards-sign-in" id="questBoardSignIn" type="button" hidden>Sign in to earn</button>
+      </footer>
+    </section>
+  </dialog>
+
   <dialog class="settings-dialog" id="settingsDialog" aria-labelledby="settingsDialogTitle">
     <form class="settings-form" id="settingsForm" method="dialog">
       <div class="settings-form-heading">
@@ -518,19 +537,35 @@
         </div>
       </header>
 
-      <div class="daily-reward-entry">
-        <button class="daily-reward-button" id="dailyRewardButton" type="button" aria-haspopup="dialog" aria-controls="dailyRewardsDialog">
-          <span class="daily-reward-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24">
-              <path d="M3 8h18v4H3V8Zm2 5h14v8H5v-8Zm7-5v13M12 8H8.5a2.5 2.5 0 1 1 2.2-3.7L12 8Zm0 0h3.5a2.5 2.5 0 1 0-2.2-3.7L12 8Z" />
-            </svg>
-          </span>
-          <span class="daily-reward-copy">
-            <strong id="dailyRewardButtonTitle">Daily rewards</strong>
-            <small id="dailyRewardButtonStatus">Sign in to start a 30-day reward track.</small>
-          </span>
-          <span class="daily-reward-badge" id="dailyRewardReadyBadge">SIGN IN</span>
-        </button>
+      <div class="arena-reward-entries">
+        <div class="daily-reward-entry">
+          <button class="daily-reward-button" id="dailyRewardButton" type="button" aria-haspopup="dialog" aria-controls="dailyRewardsDialog">
+            <span class="daily-reward-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M3 8h18v4H3V8Zm2 5h14v8H5v-8Zm7-5v13M12 8H8.5a2.5 2.5 0 1 1 2.2-3.7L12 8Zm0 0h3.5a2.5 2.5 0 1 0-2.2-3.7L12 8Z" />
+              </svg>
+            </span>
+            <span class="daily-reward-copy">
+              <strong id="dailyRewardButtonTitle">Daily rewards</strong>
+              <small id="dailyRewardButtonStatus">Sign in to start a 30-day reward track.</small>
+            </span>
+            <span class="daily-reward-badge" id="dailyRewardReadyBadge">SIGN IN</span>
+          </button>
+        </div>
+        <div class="quest-board-entry">
+          <button class="quest-board-button" id="questBoardButton" type="button" aria-haspopup="dialog" aria-controls="questBoardDialog">
+            <span class="quest-board-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M8 4h8l1 2h3v15H4V6h3l1-2Zm1 5h6M9 13h6m-6 4h4" />
+              </svg>
+            </span>
+            <span class="daily-reward-copy">
+              <strong id="questBoardButtonTitle">Quest board</strong>
+              <small id="questBoardButtonStatus">Sign in to earn daily Carmichaels.</small>
+            </span>
+            <span class="quest-board-badge" id="questBoardBadge">SIGN IN</span>
+          </button>
+        </div>
       </div>
 
       <section class="active-boost-hud" id="activeBoostHud" aria-label="Active boosts" hidden></section>

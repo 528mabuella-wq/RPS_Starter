@@ -125,10 +125,20 @@ cosmetics from the existing profile, matches, and inventory tables.
 ## Daily reward track
 
 Rerun [`supabase/schema.sql`](./supabase/schema.sql) to add the authenticated
-30-day Carmichaels reward track. Players can claim one reward every 24 hours;
-missing a day pauses progress without resetting it. After Day 30, the next
-24-hour wait starts a new cycle. Claim timing and wallet credit are enforced
-atomically by the database, and the game displays a ready-to-claim indicator.
+30-day reward track. It mixes Carmichaels with four daily-only cosmetics, and
+Day 30 awards the exclusive Epic Jackpot Nova payout boost. Players can claim
+one reward every 24 hours; missing a day pauses progress without resetting it.
+After Day 30, the next 24-hour wait starts a new cycle. Claim timing, inventory
+grants, and wallet credit are enforced atomically by the database.
+
+## Daily quests
+
+Rerun [`supabase/schema.sql`](./supabase/schema.sql) to add the Quest Board.
+Signed-in players can complete small tasks for Carmichaels, including finishing
+a solo series, playing and winning public matches, and activating a boost.
+Progress is calculated from server-side match and boost records; unclaimed
+quests reset at midnight UTC. Rewards are claimed individually and credited
+atomically to the player's wallet.
 
 ## Run and verify locally
 

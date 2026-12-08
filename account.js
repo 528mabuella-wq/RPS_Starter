@@ -16,6 +16,7 @@ const profileForm = document.getElementById('profileForm');
 const marketplaceDialog = document.getElementById('marketplaceDialog');
 const storageDialog = document.getElementById('storageDialog');
 const dailyRewardsDialog = document.getElementById('dailyRewardsDialog');
+const questBoardDialog = document.getElementById('questBoardDialog');
 const recoveryDialog = document.getElementById('recoveryDialog');
 const marketplaceGrid = document.getElementById('marketplaceGrid');
 const marketplaceMessage = document.getElementById('marketplaceMessage');
@@ -27,6 +28,14 @@ const dailyRewardButton = document.getElementById('dailyRewardButton');
 const dailyRewardButtonTitle = document.getElementById('dailyRewardButtonTitle');
 const dailyRewardButtonStatus = document.getElementById('dailyRewardButtonStatus');
 const dailyRewardReadyBadge = document.getElementById('dailyRewardReadyBadge');
+const questBoardButton = document.getElementById('questBoardButton');
+const questBoardButtonTitle = document.getElementById('questBoardButtonTitle');
+const questBoardButtonStatus = document.getElementById('questBoardButtonStatus');
+const questBoardBadge = document.getElementById('questBoardBadge');
+const questBoardStatus = document.getElementById('questBoardStatus');
+const questBoardMessage = document.getElementById('questBoardMessage');
+const questBoardGrid = document.getElementById('questBoardGrid');
+const questBoardSignIn = document.getElementById('questBoardSignIn');
 const dailyRewardsCycle = document.getElementById('dailyRewardsCycle');
 const dailyRewardsStatus = document.getElementById('dailyRewardsStatus');
 const dailyRewardsMessage = document.getElementById('dailyRewardsMessage');
@@ -85,6 +94,11 @@ let dailyRewardStatus = null;
 let dailyRewardTimer = null;
 let dailyRewardClockOffset = 0;
 let dailyRewardStatusError = false;
+let dailyQuestStatus = null;
+let dailyQuestTimer = null;
+let dailyQuestClockOffset = 0;
+let dailyQuestStatusError = false;
+let claimingQuestId = null;
 let recoveryCountdownTimer = null;
 let publicGuestToken = null;
 
@@ -106,11 +120,16 @@ function setAccountState(user) {
         activeBoosts = [];
         dailyRewardStatus = null;
         dailyRewardStatusError = false;
+        dailyQuestStatus = null;
+        dailyQuestStatusError = false;
+        claimingQuestId = null;
+        setQuestBoardMessage('');
         renderActiveBoostHud();
     }
     currentUser = user;
     if (changedUser && user) {
         renderDailyRewards();
+        renderQuestBoard();
     }
     accountSignedOut.hidden = Boolean(user);
     accountSignedIn.hidden = !user;
@@ -126,9 +145,15 @@ function setAccountState(user) {
         dailyRewardStatus = null;
         dailyRewardClockOffset = 0;
         dailyRewardStatusError = false;
+        dailyQuestStatus = null;
+        dailyQuestClockOffset = 0;
+        dailyQuestStatusError = false;
+        claimingQuestId = null;
         setDailyRewardMessage('');
+        setQuestBoardMessage('');
         renderActiveBoostHud();
         renderDailyRewards();
+        renderQuestBoard();
         accountBalance.textContent = '1000';
         updateMarketplaceBalance(1000);
         transactionList.innerHTML = '<p class="transaction-empty">Sign in to view transactions.</p>';
@@ -173,6 +198,13 @@ function formatDailyRewardCountdown(milliseconds) {
     const minutes = Math.floor((seconds % 3600) / 60);
     const remainingSeconds = seconds % 60;
     return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(remainingSeconds).padStart(2, '0')}`;
+}
+
+function formatDailyRewardLabel(amount, item) {
+    const currency = Number(amount) > 0
+        ? `${formatCarmichaels(amount)} Carmichaels`
+        : '';
+    return [item?.name, currency].filter(Boolean).join(' + ');
 }
 
 function updateDailyRewardCountdown() {
@@ -220,6 +252,10 @@ function updateDailyRewardCountdown() {
 
         const day = Number(dailyRewardStatus.day_to_claim);
         const reward = Number(dailyRewardStatus.reward_amount);
+        const rewardItem = dailyRewardTrack.find(
+            (entry) => Number(entry.day_number) === day
+        )?.reward_item;
+        const rewardLabel = formatDailyRewardLabel(reward, rewardItem);
         const ready = Boolean(dailyRewardStatus.is_ready);
         const cycle = Number(dailyRewardStatus.cycle_number);
         const cycleComplete = Boolean(dailyRewardStatus.cycle_complete);
@@ -234,13 +270,13 @@ function updateDailyRewardCountdown() {
         if (ready) {
             dailyRewardButtonTitle.textContent = 'Daily reward ready';
             dailyRewardButtonStatus.textContent =
-                `Day ${day} · ${formatCarmichaels(reward)} Carmichaels waiting`;
+                `Day ${day} · ${rewardLabel} waiting`;
             dailyRewardReadyBadge.textContent = 'READY';
             dailyRewardButton.classList.add('is-ready');
             dailyRewardsStatus.textContent =
-                `Day ${day} is ready. Claim ${formatCarmichaels(reward)} Carmichaels.`;
+                `Day ${day} is ready. Claim ${rewardLabel}.`;
             dailyRewardsClaim.disabled = dailyRewardTrack.length !== 30;
-            dailyRewardsClaim.textContent = `Claim Day ${day} · ${formatCarmichaels(reward)} C`;
+            dailyRewardsClaim.textContent = `Claim Day ${day}`;
         } else if (cycleComplete) {
             dailyRewardButtonTitle.textContent = 'Track complete';
             dailyRewardButtonStatus.textContent = `Next track in ${countdown}`;
@@ -291,6 +327,7 @@ function renderDailyRewardTrack() {
     dailyRewardTrack.forEach((reward) => {
         const day = Number(reward.day_number);
         const amount = Number(reward.reward_amount);
+        const rewardItem = reward.reward_item;
         const status = dailyRewardStatus;
         const claimed = Boolean(
             currentUser &&
@@ -314,12 +351,24 @@ function renderDailyRewardTrack() {
         card.className = `daily-reward-day${claimed ? ' is-claimed' : ''}${isReady ? ' is-ready' : ''}`;
         card.setAttribute(
             'aria-label',
-            `Day ${day}: ${formatCarmichaels(amount)} Carmichaels, ${stateLabel.toLowerCase()}`
+            `Day ${day}: ${formatDailyRewardLabel(amount, rewardItem)}, ${stateLabel.toLowerCase()}`
         );
-        card.innerHTML =
-            `<span>DAY ${day}</span>` +
-            `<strong>${formatCarmichaels(amount)} C</strong>` +
-            `<small>${stateLabel}</small>`;
+        const dayLabel = document.createElement('span');
+        dayLabel.textContent = `DAY ${day}`;
+        const rewardLabel = document.createElement('strong');
+        rewardLabel.textContent = rewardItem?.name || `${formatCarmichaels(amount)} C`;
+        card.append(dayLabel, rewardLabel);
+        if (rewardItem && amount > 0) {
+            const currencyLabel = document.createElement('small');
+            currencyLabel.textContent = `+ ${formatCarmichaels(amount)} C`;
+            card.appendChild(currencyLabel);
+        }
+        const statusLabelElement = document.createElement('small');
+        statusLabelElement.className = 'daily-reward-state';
+        statusLabelElement.textContent = rewardItem
+            ? `${rewardItem.rarity} ${rewardItem.item_type} · ${stateLabel}`
+            : stateLabel;
+        card.appendChild(statusLabelElement);
         dailyRewardsGrid.appendChild(card);
     });
 }
@@ -346,7 +395,7 @@ async function loadDailyRewardCatalog() {
     try {
         ({ data, error } = await supabaseClient
             .from('daily_reward_catalog')
-            .select('day_number, reward_amount')
+            .select('day_number, reward_amount, reward_item_id')
             .order('day_number', { ascending: true }));
     } catch (requestError) {
         error = requestError;
@@ -357,7 +406,34 @@ async function loadDailyRewardCatalog() {
         renderDailyRewards();
         return;
     }
-    dailyRewardTrack = data || [];
+    const rewardRows = data || [];
+    const itemIds = rewardRows
+        .map((reward) => reward.reward_item_id)
+        .filter(Boolean);
+    let rewardItems = [];
+    if (itemIds.length) {
+        let items;
+        let itemError;
+        try {
+            ({ data: items, error: itemError } = await supabaseClient
+                .from('marketplace_items')
+                .select('id, name, item_type, rarity')
+                .in('id', itemIds));
+        } catch (requestError) {
+            itemError = requestError;
+        }
+        if (itemError) {
+            console.error('Unable to load daily reward item details.', itemError);
+            setDailyRewardMessage('Daily reward items could not be loaded.', 'error');
+            renderDailyRewards();
+            return;
+        }
+        rewardItems = items || [];
+    }
+    dailyRewardTrack = rewardRows.map((reward) => ({
+        ...reward,
+        reward_item: rewardItems.find((item) => item.id === reward.reward_item_id) || null
+    }));
     renderDailyRewards();
 }
 
@@ -396,6 +472,216 @@ async function loadDailyRewardStatus(user) {
         : 0;
     renderDailyRewards();
 }
+
+function setQuestBoardMessage(message, type = '') {
+    questBoardMessage.textContent = message;
+    questBoardMessage.className =
+        `quest-board-message${type ? ` is-${type}` : ''}`;
+}
+
+function renderQuestBoard() {
+    if (dailyQuestTimer) {
+        window.clearInterval(dailyQuestTimer);
+        dailyQuestTimer = null;
+    }
+    questBoardGrid.replaceChildren();
+    questBoardSignIn.hidden = Boolean(currentUser);
+
+    if (!currentUser) {
+        questBoardStatus.textContent = 'Sign in to complete quests and earn Carmichaels.';
+        questBoardButtonTitle.textContent = 'Quest board';
+        questBoardButtonStatus.textContent = 'Sign in to earn daily Carmichaels.';
+        questBoardBadge.textContent = 'SIGN IN';
+        questBoardBadge.classList.remove('is-ready');
+        return;
+    }
+
+    if (!dailyQuestStatus) {
+        questBoardStatus.textContent = dailyQuestStatusError
+            ? 'Quest progress is unavailable. Reopen this page to retry.'
+            : 'Loading today’s quests…';
+        questBoardButtonTitle.textContent = 'Quest board';
+        questBoardButtonStatus.textContent = dailyQuestStatusError
+            ? 'Status unavailable. Tap to retry.'
+            : 'Loading your daily quests…';
+        questBoardBadge.textContent = dailyQuestStatusError ? 'RETRY' : '…';
+        questBoardBadge.classList.remove('is-ready');
+        updateQuestBoardCountdown();
+        return;
+    }
+
+    const quests = Array.isArray(dailyQuestStatus.quests)
+        ? dailyQuestStatus.quests
+        : [];
+    quests.forEach((quest) => {
+        const progress = Number(quest.progress) || 0;
+        const target = Number(quest.target) || 1;
+        const progressPercent = Math.min(100, (progress / target) * 100);
+        const card = document.createElement('article');
+        card.className = `quest-card${quest.is_complete ? ' is-complete' : ''}${quest.is_claimed ? ' is-claimed' : ''}`;
+
+        const heading = document.createElement('div');
+        heading.className = 'quest-card-heading';
+        const title = document.createElement('h3');
+        title.textContent = quest.title;
+        const reward = document.createElement('strong');
+        reward.textContent = `+${formatCarmichaels(quest.reward_amount)} C`;
+        heading.append(title, reward);
+
+        const description = document.createElement('p');
+        description.textContent = quest.description;
+
+        const progressRow = document.createElement('div');
+        progressRow.className = 'quest-progress-row';
+        const progressLabel = document.createElement('span');
+        progressLabel.textContent = `${progress}/${target}`;
+        const progressTrack = document.createElement('div');
+        progressTrack.className = 'quest-progress-track';
+        progressTrack.setAttribute('role', 'progressbar');
+        progressTrack.setAttribute('aria-valuemin', '0');
+        progressTrack.setAttribute('aria-valuemax', String(target));
+        progressTrack.setAttribute('aria-valuenow', String(progress));
+        progressTrack.setAttribute('aria-label', `${quest.title} progress`);
+        const progressFill = document.createElement('span');
+        progressFill.style.width = `${progressPercent}%`;
+        progressTrack.appendChild(progressFill);
+        progressRow.append(progressLabel, progressTrack);
+
+        const claim = document.createElement('button');
+        claim.type = 'button';
+        claim.dataset.questId = quest.quest_id;
+        claim.disabled = Boolean(claimingQuestId) || !quest.can_claim;
+        claim.textContent = claimingQuestId === quest.quest_id
+            ? 'Claiming…'
+            : quest.is_claimed
+                ? 'Claimed'
+                : quest.can_claim
+                    ? `Claim +${formatCarmichaels(quest.reward_amount)} C`
+                    : 'In progress';
+
+        card.append(heading, description, progressRow, claim);
+        questBoardGrid.appendChild(card);
+    });
+
+    updateQuestBoardCountdown();
+}
+
+function updateQuestBoardCountdown() {
+    if (dailyQuestTimer) {
+        window.clearInterval(dailyQuestTimer);
+        dailyQuestTimer = null;
+    }
+
+    const update = () => {
+        if (!currentUser || !dailyQuestStatus) return;
+        const quests = Array.isArray(dailyQuestStatus.quests)
+            ? dailyQuestStatus.quests
+            : [];
+        const readyCount = quests.filter((quest) => quest.can_claim).length;
+        const resetsAt = dailyQuestStatus.resets_at
+            ? new Date(dailyQuestStatus.resets_at).getTime()
+            : null;
+        const remaining = resetsAt === null
+            ? 0
+            : resetsAt - (Date.now() + dailyQuestClockOffset);
+        const countdown = formatDailyRewardCountdown(remaining);
+
+        questBoardButtonTitle.textContent = readyCount
+            ? `${readyCount} quest${readyCount === 1 ? '' : 's'} ready`
+            : 'Quest board';
+        questBoardButtonStatus.textContent =
+            `${quests.length} daily tasks · refreshes in ${countdown}`;
+        questBoardBadge.textContent = readyCount
+            ? `${readyCount} READY`
+            : `${quests.filter((quest) => quest.is_claimed).length}/${quests.length}`;
+        questBoardBadge.classList.toggle('is-ready', readyCount > 0);
+        questBoardStatus.textContent =
+            `Complete quests for Carmichaels. Daily tasks reset in ${countdown}.`;
+
+        if (resetsAt !== null && remaining <= 0) {
+            void loadDailyQuests(currentUser);
+        }
+    };
+
+    update();
+    if (currentUser && dailyQuestStatus) {
+        dailyQuestTimer = window.setInterval(update, 1000);
+    }
+}
+
+async function loadDailyQuests(user) {
+    if (!user || currentUser?.id !== user.id) return;
+
+    dailyQuestStatus = null;
+    dailyQuestStatusError = false;
+    renderQuestBoard();
+    let data;
+    let error;
+    try {
+        ({ data, error } = await supabaseClient.rpc('get_daily_quest_status'));
+    } catch (requestError) {
+        error = requestError;
+    }
+    if (currentUser?.id !== user.id) return;
+    if (error) {
+        console.error('Unable to load daily quest status.', error);
+        dailyQuestStatusError = true;
+        setQuestBoardMessage('Daily quests could not be loaded.', 'error');
+        renderQuestBoard();
+        return;
+    }
+
+    dailyQuestStatus = data;
+    dailyQuestStatusError = false;
+    dailyQuestClockOffset = data?.server_now
+        ? new Date(data.server_now).getTime() - Date.now()
+        : 0;
+    renderQuestBoard();
+}
+
+async function claimDailyQuest(questId) {
+    if (!currentUser || claimingQuestId) return;
+    const claimingUser = currentUser;
+    claimingQuestId = questId;
+    renderQuestBoard();
+    try {
+        const { data, error } = await supabaseClient.rpc('claim_daily_quest', {
+            p_quest_id: questId
+        });
+        if (error) throw error;
+        if (currentUser?.id !== claimingUser.id) return;
+
+        setQuestBoardMessage(
+            `${data.title} complete! You earned ${formatCarmichaels(data.reward_amount)} Carmichaels.`,
+            'success'
+        );
+        try {
+            await window.refreshCarmichaels();
+        } catch (error) {
+            console.error('Quest reward was claimed, but the wallet display could not refresh.', error);
+            setQuestBoardMessage(
+                'Quest reward claimed, but the wallet display could not refresh. Reopen your account to retry.',
+                'error'
+            );
+        }
+        await loadDailyQuests(claimingUser);
+    } catch (error) {
+        console.error('Daily quest claim failed.', error);
+        setQuestBoardMessage(error.message || 'The quest reward could not be claimed.', 'error');
+        if (currentUser?.id === claimingUser.id) {
+            await loadDailyQuests(claimingUser);
+        }
+    } finally {
+        claimingQuestId = null;
+        renderQuestBoard();
+    }
+}
+
+window.addEventListener('game:quests-changed', function () {
+    if (currentUser) {
+        void loadDailyQuests(currentUser);
+    }
+});
 
 async function loadTransactions(user) {
     const { data, error } = await supabaseClient
@@ -853,7 +1139,7 @@ async function loadMarketplace(user) {
     const [{ data: items, error: itemError }, inventoryResult, rotationResult] = await Promise.all([
         supabaseClient
             .from('marketplace_items')
-            .select('id, name, item_type, rarity, price, preview_color, preview_accent, boost_type, duration_seconds, boost_value, description, available_until')
+            .select('id, name, item_type, rarity, price, preview_color, preview_accent, boost_type, duration_seconds, boost_value, description, available_until, daily_reward_only')
             .order('price', { ascending: true }),
         user
             ? supabaseClient
@@ -890,7 +1176,9 @@ async function loadMarketplace(user) {
 function renderMarketplace() {
     let visibleItems = marketplaceCategory === 'featured'
         ? rotatingItems
-        : marketplaceItems.filter((item) => item.item_type === marketplaceCategory);
+        : marketplaceItems.filter((item) =>
+            !item.daily_reward_only && item.item_type === marketplaceCategory
+        );
     if (marketplaceRarity !== 'all') {
         visibleItems = visibleItems.filter((item) => item.rarity === marketplaceRarity);
     }
@@ -995,6 +1283,7 @@ async function loadProfile(user) {
         await loadPlayerProfileSections(user);
         await loadPlayerBoosts(user);
         await loadDailyRewardStatus(user);
+        await loadDailyQuests(user);
         await loadLeaderboard();
         applyEquippedCosmetics();
     } catch (error) {
@@ -1482,6 +1771,7 @@ window.settleWageredMatch = async function (matchId, result) {
             carmichaels: currentBalance
         }
     }));
+    window.dispatchEvent(new Event('game:quests-changed'));
     return currentBalance;
 };
 
@@ -1614,8 +1904,15 @@ dailyRewardsClaim.addEventListener('click', async function () {
         if (error) throw error;
         if (currentUser?.id !== claimingUser.id) return;
 
+        const rewardDescription = formatDailyRewardLabel(
+            data.reward_amount,
+            data.reward_item
+        );
+        const duplicateNote = data.reward_item?.already_owned
+            ? ` You already own ${data.reward_item.name}, so you also received the Carmichaels.`
+            : '';
         setDailyRewardMessage(
-            `Day ${data.day_number} claimed! You earned ${formatCarmichaels(data.reward_amount)} Carmichaels.`,
+            `Day ${data.day_number} claimed! You earned ${rewardDescription}.${duplicateNote}`,
             'success'
         );
         try {
@@ -1636,6 +1933,32 @@ dailyRewardsClaim.addEventListener('click', async function () {
         }
     } finally {
         renderDailyRewards();
+    }
+});
+
+questBoardButton.addEventListener('click', async function () {
+    questBoardDialog.showModal();
+    setQuestBoardMessage('');
+    if (currentUser) {
+        await loadDailyQuests(currentUser);
+    } else {
+        renderQuestBoard();
+    }
+});
+
+document.getElementById('questBoardClose').addEventListener('click', function () {
+    questBoardDialog.close();
+});
+
+questBoardSignIn.addEventListener('click', function () {
+    questBoardDialog.close();
+    accountDialog.showModal();
+});
+
+questBoardGrid.addEventListener('click', function (event) {
+    const claimButton = event.target.closest('button[data-quest-id]');
+    if (claimButton && !claimButton.disabled) {
+        void claimDailyQuest(claimButton.dataset.questId);
     }
 });
 
@@ -1718,6 +2041,7 @@ storageGrid.addEventListener('click', async function (event) {
             storageMessage.textContent = 'Boost activated! Its timer starts now.';
             activeBoosts = [];
             await loadPlayerBoosts(currentUser);
+            window.dispatchEvent(new Event('game:quests-changed'));
             return;
         }
 

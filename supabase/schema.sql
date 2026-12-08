@@ -156,8 +156,12 @@ $$;
 
 create table if not exists public.daily_reward_catalog (
   day_number smallint primary key check (day_number between 1 and 30),
-  reward_amount integer not null check (reward_amount > 0)
+  reward_amount integer not null check (reward_amount > 0),
+  reward_item_id text
 );
+
+alter table public.daily_reward_catalog
+  add column if not exists reward_item_id text;
 
 alter table public.daily_reward_catalog enable row level security;
 revoke all on table public.daily_reward_catalog from anon, authenticated;
@@ -169,15 +173,19 @@ create policy "Daily reward catalog is public"
   for select
   using (true);
 
-insert into public.daily_reward_catalog (day_number, reward_amount)
+insert into public.daily_reward_catalog (day_number, reward_amount, reward_item_id)
 values
-  (1, 50), (2, 75), (3, 100), (4, 125), (5, 150), (6, 175), (7, 300),
-  (8, 100), (9, 125), (10, 150), (11, 175), (12, 200), (13, 225), (14, 450),
-  (15, 150), (16, 175), (17, 200), (18, 225), (19, 250), (20, 275), (21, 600),
-  (22, 200), (23, 225), (24, 250), (25, 275), (26, 300), (27, 325), (28, 800),
-  (29, 350), (30, 1000)
+  (1, 50, null), (2, 75, null), (3, 100, null), (4, 125, null), (5, 150, null), (6, 175, null),
+  (7, 300, 'daily-starfall-theme'), (8, 100, null), (9, 125, null), (10, 150, null),
+  (11, 175, null), (12, 200, null), (13, 225, null), (14, 450, 'daily-nightmarket-banner'),
+  (15, 150, null), (16, 175, null), (17, 200, null), (18, 225, null), (19, 250, null),
+  (20, 275, null), (21, 600, 'daily-echo-theme'), (22, 200, null), (23, 225, null),
+  (24, 250, null), (25, 275, null), (26, 300, null), (27, 325, null),
+  (28, 800, 'daily-constellation-banner'), (29, 350, null),
+  (30, 1000, 'daily-epic-payout')
 on conflict (day_number) do update
-set reward_amount = excluded.reward_amount;
+set reward_amount = excluded.reward_amount,
+    reward_item_id = excluded.reward_item_id;
 
 create table if not exists public.daily_reward_progress (
   player_id uuid primary key references auth.users (id) on delete cascade,
@@ -205,6 +213,7 @@ declare
   v_last_claimed_day smallint := 0;
   v_cycle_number integer := 1;
   v_reward_amount integer;
+  v_reward_item_id text;
   v_next_claim_at timestamptz;
   v_is_ready boolean := true;
   v_cycle_complete boolean := false;
@@ -237,7 +246,8 @@ begin
     end if;
   end if;
 
-  select reward_amount into v_reward_amount
+  select reward_amount, reward_item_id
+  into v_reward_amount, v_reward_item_id
   from public.daily_reward_catalog
   where day_number = v_day_to_claim;
   if not found then
@@ -247,6 +257,7 @@ begin
   return jsonb_build_object(
     'day_to_claim', v_day_to_claim,
     'reward_amount', v_reward_amount,
+    'reward_item_id', v_reward_item_id,
     'last_claimed_day', v_last_claimed_day,
     'cycle_number', v_cycle_number,
     'next_claim_at', v_next_claim_at,
@@ -274,6 +285,8 @@ declare
   v_day_to_claim smallint;
   v_cycle_number integer;
   v_reward_amount integer;
+  v_reward_item_id text;
+  v_reward_item jsonb;
   v_balance integer;
 begin
   if v_player_id is null then
@@ -301,7 +314,8 @@ begin
   v_cycle_number := v_progress.cycle_number +
     case when v_progress.last_claimed_day = 30 then 1 else 0 end;
 
-  select reward_amount into v_reward_amount
+  select reward_amount, reward_item_id
+  into v_reward_amount, v_reward_item_id
   from public.daily_reward_catalog
   where day_number = v_day_to_claim;
   if not found then
@@ -322,6 +336,10 @@ begin
       last_claimed_at = v_now
   where player_id = v_player_id;
 
+  if v_reward_item_id is not null then
+    v_reward_item := public.grant_daily_reward_item(v_player_id, v_reward_item_id);
+  end if;
+
   insert into public.carmichaels_transactions (
     player_id, amount, balance_after, transaction_type, note
   )
@@ -330,12 +348,23 @@ begin
     v_reward_amount,
     v_balance,
     'daily_reward',
-    format('Daily reward Day %s of 30', v_day_to_claim)
+    left(
+      format(
+        'Daily reward Day %s of 30%s',
+        v_day_to_claim,
+        case
+          when v_reward_item is null then ''
+          else format(' · %s', v_reward_item->>'name')
+        end
+      ),
+      160
+    )
   );
 
   return jsonb_build_object(
     'day_number', v_day_to_claim,
     'reward_amount', v_reward_amount,
+    'reward_item', v_reward_item,
     'balance_after', v_balance,
     'cycle_number', v_cycle_number,
     'next_claim_at', v_now + interval '24 hours'
@@ -538,6 +567,284 @@ begin
 end;
 $$;
 
+create table if not exists public.daily_quest_catalog (
+  quest_id text primary key,
+  title text not null,
+  description text not null,
+  metric text not null check (
+    metric in ('solo_series', 'public_matches', 'public_round_wins', 'public_wins', 'boost_activations')
+  ),
+  target integer not null check (target > 0),
+  reward_amount integer not null check (reward_amount > 0),
+  sort_order smallint not null unique
+);
+
+alter table public.daily_quest_catalog
+  drop constraint if exists daily_quest_catalog_metric_check;
+alter table public.daily_quest_catalog
+  add constraint daily_quest_catalog_metric_check
+  check (metric in (
+    'solo_series', 'public_matches', 'public_round_wins', 'public_wins', 'boost_activations'
+  ));
+
+alter table public.daily_quest_catalog enable row level security;
+revoke all on table public.daily_quest_catalog from public, anon, authenticated;
+
+insert into public.daily_quest_catalog (
+  quest_id, title, description, metric, target, reward_amount, sort_order
+)
+values
+  ('warm-up', 'Warm Up', 'Finish a solo Best of 5 series.', 'solo_series', 1, 15, 1),
+  ('first-duel', 'First Duel', 'Finish a public lobby match.', 'public_matches', 1, 20, 2),
+  ('round-collector', 'Round Collector', 'Win 3 rounds in completed public matches.', 'public_round_wins', 3, 30, 3),
+  ('public-victory', 'Claim the Arena', 'Win a public lobby match.', 'public_wins', 1, 40, 4),
+  ('rival-hunter', 'Rival Hunter', 'Win 2 public lobby matches.', 'public_wins', 2, 70, 5),
+  ('power-up', 'Power Up', 'Activate one of your boosts.', 'boost_activations', 1, 25, 6)
+on conflict (quest_id) do update set
+  title = excluded.title,
+  description = excluded.description,
+  metric = excluded.metric,
+  target = excluded.target,
+  reward_amount = excluded.reward_amount,
+  sort_order = excluded.sort_order;
+
+create table if not exists public.daily_quest_claims (
+  player_id uuid not null references auth.users (id) on delete cascade,
+  quest_date date not null,
+  quest_id text not null references public.daily_quest_catalog (quest_id),
+  reward_amount integer not null check (reward_amount > 0),
+  claimed_at timestamptz not null default now(),
+  primary key (player_id, quest_date, quest_id)
+);
+
+alter table public.daily_quest_claims enable row level security;
+revoke all on table public.daily_quest_claims from public, anon, authenticated;
+
+create or replace function public.daily_quest_counters(
+  p_player_id uuid,
+  p_quest_date date
+)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_start timestamptz := p_quest_date::timestamp at time zone 'UTC';
+  v_end timestamptz := (p_quest_date + 1)::timestamp at time zone 'UTC';
+  v_public_matches integer := 0;
+  v_public_round_wins integer := 0;
+  v_public_wins integer := 0;
+  v_boost_activations integer := 0;
+  v_solo_series integer := 0;
+begin
+  if p_player_id is null or p_quest_date is null then
+    raise exception 'A player and quest date are required';
+  end if;
+
+  select count(*)::integer
+  into v_solo_series
+  from public.matches solo
+  where solo.player_id = p_player_id
+    and solo.mode = 'best-of-5'
+    and solo.settled
+    and solo.settled_at >= v_start
+    and solo.settled_at < v_end;
+
+  select
+    (count(*) filter (where lobby_match.status = 'completed'))::integer,
+    coalesce(
+      sum(
+        case
+          when lobby_match.player_one_is_guest = false and lobby_match.player_one_id = p_player_id
+            then lobby_match.player_one_score
+          else lobby_match.player_two_score
+        end
+      ) filter (where lobby_match.status = 'completed'),
+      0
+    )::integer,
+    (count(*) filter (
+      where lobby_match.status = 'completed'
+        and (
+          (lobby_match.player_one_is_guest = false
+            and lobby_match.player_one_id = p_player_id
+            and lobby_match.winner_is_player_one)
+          or (lobby_match.player_two_is_guest = false
+            and lobby_match.player_two_id = p_player_id
+            and not lobby_match.winner_is_player_one)
+        )
+    ))::integer
+  into v_public_matches, v_public_round_wins, v_public_wins
+  from public.public_lobby_matches lobby_match
+  where lobby_match.completed_at >= v_start
+    and lobby_match.completed_at < v_end
+    and (
+      (lobby_match.player_one_is_guest = false and lobby_match.player_one_id = p_player_id)
+      or (lobby_match.player_two_is_guest = false and lobby_match.player_two_id = p_player_id)
+    );
+
+  select count(*)::integer
+  into v_boost_activations
+  from public.player_boost_inventory boost
+  where boost.player_id = p_player_id
+    and boost.activated_at >= v_start
+    and boost.activated_at < v_end;
+
+  return jsonb_build_object(
+    'solo_series', v_solo_series,
+    'public_matches', v_public_matches,
+    'public_round_wins', v_public_round_wins,
+    'public_wins', v_public_wins,
+    'boost_activations', v_boost_activations
+  );
+end;
+$$;
+
+revoke all on function public.daily_quest_counters(uuid, date)
+from public, anon, authenticated;
+
+create or replace function public.get_daily_quest_status()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_player_id uuid := auth.uid();
+  v_now timestamptz := now();
+  v_quest_date date := (v_now at time zone 'UTC')::date;
+  v_resets_at timestamptz;
+  v_counters jsonb;
+  v_quest record;
+  v_progress integer;
+  v_claimed boolean;
+  v_quests jsonb := '[]'::jsonb;
+begin
+  if v_player_id is null then
+    raise exception 'You must be signed in to view daily quests';
+  end if;
+
+  v_resets_at := (v_quest_date + 1)::timestamp at time zone 'UTC';
+  v_counters := public.daily_quest_counters(v_player_id, v_quest_date);
+
+  for v_quest in
+    select quest_id, title, description, metric, target, reward_amount
+    from public.daily_quest_catalog
+    order by sort_order
+  loop
+    v_progress := coalesce((v_counters->>v_quest.metric)::integer, 0);
+    select exists (
+      select 1
+      from public.daily_quest_claims claim
+      where claim.player_id = v_player_id
+        and claim.quest_date = v_quest_date
+        and claim.quest_id = v_quest.quest_id
+    ) into v_claimed;
+
+    v_quests := v_quests || jsonb_build_array(jsonb_build_object(
+      'quest_id', v_quest.quest_id,
+      'title', v_quest.title,
+      'description', v_quest.description,
+      'progress', least(v_progress, v_quest.target),
+      'target', v_quest.target,
+      'reward_amount', v_quest.reward_amount,
+      'is_complete', v_progress >= v_quest.target,
+      'is_claimed', v_claimed,
+      'can_claim', v_progress >= v_quest.target and not v_claimed
+    ));
+  end loop;
+
+  return jsonb_build_object(
+    'quest_date', v_quest_date,
+    'resets_at', v_resets_at,
+    'server_now', v_now,
+    'quests', v_quests
+  );
+end;
+$$;
+
+revoke all on function public.get_daily_quest_status() from public, anon;
+grant execute on function public.get_daily_quest_status() to authenticated;
+
+create or replace function public.claim_daily_quest(p_quest_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_player_id uuid := auth.uid();
+  v_now timestamptz := now();
+  v_quest_date date := (v_now at time zone 'UTC')::date;
+  v_quest public.daily_quest_catalog%rowtype;
+  v_counters jsonb;
+  v_progress integer;
+  v_claimed_amount integer;
+  v_balance integer;
+begin
+  if v_player_id is null then
+    raise exception 'You must be signed in to claim daily quests';
+  end if;
+
+  select * into v_quest
+  from public.daily_quest_catalog
+  where quest_id = p_quest_id;
+  if not found then
+    raise exception 'Daily quest not found';
+  end if;
+
+  v_counters := public.daily_quest_counters(v_player_id, v_quest_date);
+  v_progress := coalesce((v_counters->>v_quest.metric)::integer, 0);
+  if v_progress < v_quest.target then
+    raise exception 'This quest is not complete yet';
+  end if;
+
+  insert into public.daily_quest_claims (
+    player_id, quest_date, quest_id, reward_amount, claimed_at
+  )
+  values (
+    v_player_id, v_quest_date, v_quest.quest_id, v_quest.reward_amount, v_now
+  )
+  on conflict (player_id, quest_date, quest_id) do nothing
+  returning reward_amount into v_claimed_amount;
+  if not found then
+    raise exception 'This quest reward has already been claimed';
+  end if;
+
+  update public.profiles
+  set carmichaels = carmichaels + v_claimed_amount
+  where id = v_player_id
+  returning carmichaels into v_balance;
+  if not found then
+    raise exception 'Player profile not found';
+  end if;
+
+  insert into public.carmichaels_transactions (
+    player_id, amount, balance_after, transaction_type, note
+  )
+  values (
+    v_player_id,
+    v_claimed_amount,
+    v_balance,
+    'daily_quest',
+    left(v_quest.title, 160)
+  );
+
+  return jsonb_build_object(
+    'quest_id', v_quest.quest_id,
+    'title', v_quest.title,
+    'reward_amount', v_claimed_amount,
+    'balance_after', v_balance,
+    'quest_date', v_quest_date
+  );
+end;
+$$;
+
+revoke all on function public.claim_daily_quest(text) from public, anon;
+grant execute on function public.claim_daily_quest(text) to authenticated;
+
 create table if not exists public.public_lobby_guests (
   id uuid primary key default gen_random_uuid(),
   guest_token uuid not null unique default gen_random_uuid(),
@@ -574,6 +881,9 @@ create table if not exists public.public_lobby_matches (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.public_lobby_matches
+  add column if not exists completed_at timestamptz;
 
 alter table public.public_lobby_matches
   add column if not exists player_two_wager integer;
@@ -1475,6 +1785,10 @@ begin
       player_two_score = v_player_two_score,
       status = case when v_player_one_score >= 3 or v_player_two_score >= 3 then 'completed' else 'active' end,
       winner_is_player_one = case when v_player_one_score >= 3 or v_player_two_score >= 3 then v_winner_is_player_one else null end,
+      completed_at = case
+        when v_player_one_score >= 3 or v_player_two_score >= 3 then now()
+        else null
+      end,
       updated_at = now()
   where id = p_match_id;
 
@@ -1722,7 +2036,8 @@ create table if not exists public.marketplace_items (
 
 alter table public.marketplace_items
   add column if not exists description text not null default '',
-  add column if not exists available_until timestamptz;
+  add column if not exists available_until timestamptz,
+  add column if not exists daily_reward_only boolean not null default false;
 
 alter table public.marketplace_items enable row level security;
 revoke all on table public.marketplace_items from anon, authenticated;
@@ -1805,6 +2120,25 @@ on conflict (id) do update set
   preview_color = excluded.preview_color,
   preview_accent = excluded.preview_accent,
   description = excluded.description;
+
+insert into public.marketplace_items (
+  id, name, item_type, rarity, price, preview_color, preview_accent,
+  description, daily_reward_only
+)
+values
+  ('daily-starfall-theme', 'Starfall Circuit', 'theme', 'epic', 0, '#11172d', '#a8d7ff', 'A midnight circuit crossed by a shower of arena stars.', true),
+  ('daily-nightmarket-banner', 'Night Market Crest', 'banner', 'epic', 0, '#26172c', '#ffad70', 'A lantern-lit crest from the hidden night market.', true),
+  ('daily-echo-theme', 'Echo Chamber', 'theme', 'epic', 0, '#20142b', '#e28cff', 'A reverberating violet arena built for a legendary rematch.', true),
+  ('daily-constellation-banner', 'Constellation Signet', 'banner', 'legendary', 0, '#101e34', '#84e6ff', 'A star-forged seal awarded only to daily claim regulars.', true)
+on conflict (id) do update set
+  name = excluded.name,
+  item_type = excluded.item_type,
+  rarity = excluded.rarity,
+  price = excluded.price,
+  preview_color = excluded.preview_color,
+  preview_accent = excluded.preview_accent,
+  description = excluded.description,
+  daily_reward_only = excluded.daily_reward_only;
 
 create or replace function public.purchase_marketplace_item(p_item_id text)
 returns text
@@ -2073,7 +2407,8 @@ as $$
       ) as rotation_rank
     from public.marketplace_items item
     cross join rotation
-    where item.available_until is null or item.available_until > now()
+    where not item.daily_reward_only
+      and (item.available_until is null or item.available_until > now())
   )
   select
     ranked.id,
@@ -2178,15 +2513,16 @@ on conflict (id) do update set
 
 insert into public.marketplace_items (
   id, name, item_type, rarity, price, preview_color, preview_accent,
-  boost_type, duration_seconds, boost_value, description
+  boost_type, duration_seconds, boost_value, description, daily_reward_only
 )
 values
-  ('boost-luck-15m', 'Pocket Four-Leaf · 15 min', 'boost', 'common', 2200, '#12291a', '#8dff9b', 'luck', 900, 0.5, 'A little lucky charm for a quick best-of-five.'),
-  ('boost-luck-4h', 'Rabbit-Foot Relay · 4 hours', 'boost', 'rare', 29000, '#1a2a19', '#b7f36b', 'luck', 14400, 0.5, 'Pass the good vibes through a whole session.'),
-  ('boost-luck-12h', 'Lucky Meteor Shower · 12 hours', 'boost', 'legendary', 76000, '#1b1b38', '#c5a5ff', 'luck', 43200, 0.5, 'An all-night constellation of extra luck.'),
-  ('boost-money-20m', 'Pocket Payday · 20 min', 'boost', 'common', 2500, '#2b210b', '#ffe58c', 'money', 1200, 3, 'A small, quick boost to match winnings.'),
-  ('boost-money-90m', 'Overtime Dividend · 90 min', 'boost', 'rare', 14500, '#301c0e', '#ffae62', 'money', 5400, 3, 'Make overtime count with boosted match payouts.'),
-  ('boost-money-4h', 'Jackpot Parade · 4 hours', 'boost', 'epic', 32000, '#31102c', '#ff7dcc', 'money', 14400, 3, 'A bright, celebratory payout boost for a long session.')
+  ('boost-luck-15m', 'Pocket Four-Leaf · 15 min', 'boost', 'common', 2200, '#12291a', '#8dff9b', 'luck', 900, 0.5, 'A little lucky charm for a quick best-of-five.', false),
+  ('boost-luck-4h', 'Rabbit-Foot Relay · 4 hours', 'boost', 'rare', 29000, '#1a2a19', '#b7f36b', 'luck', 14400, 0.5, 'Pass the good vibes through a whole session.', false),
+  ('boost-luck-12h', 'Lucky Meteor Shower · 12 hours', 'boost', 'legendary', 76000, '#1b1b38', '#c5a5ff', 'luck', 43200, 0.5, 'An all-night constellation of extra luck.', false),
+  ('boost-money-20m', 'Pocket Payday · 20 min', 'boost', 'common', 2500, '#2b210b', '#ffe58c', 'money', 1200, 3, 'A small, quick boost to match winnings.', false),
+  ('boost-money-90m', 'Overtime Dividend · 90 min', 'boost', 'rare', 14500, '#301c0e', '#ffae62', 'money', 5400, 3, 'Make overtime count with boosted match payouts.', false),
+  ('boost-money-4h', 'Jackpot Parade · 4 hours', 'boost', 'epic', 32000, '#31102c', '#ff7dcc', 'money', 14400, 3, 'A bright, celebratory payout boost for a long session.', false),
+  ('daily-epic-payout', 'Jackpot Nova · 30 min', 'boost', 'epic', 0, '#32152d', '#ff8cda', 'money', 1800, 5, 'A fivefold payout surge, awarded at the end of the 30-day claim track.', true)
 on conflict (id) do update set
   name = excluded.name,
   item_type = excluded.item_type,
@@ -2197,7 +2533,75 @@ on conflict (id) do update set
   boost_type = excluded.boost_type,
   duration_seconds = excluded.duration_seconds,
   boost_value = excluded.boost_value,
-  description = excluded.description;
+  description = excluded.description,
+  daily_reward_only = excluded.daily_reward_only;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'daily_reward_catalog_reward_item_id_fkey'
+      and conrelid = 'public.daily_reward_catalog'::regclass
+  ) then
+    alter table public.daily_reward_catalog
+      add constraint daily_reward_catalog_reward_item_id_fkey
+      foreign key (reward_item_id)
+      references public.marketplace_items (id)
+      on delete restrict;
+  end if;
+end;
+$$;
+
+create or replace function public.grant_daily_reward_item(
+  p_player_id uuid,
+  p_item_id text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_item public.marketplace_items%rowtype;
+  v_inventory_rows integer;
+  v_already_owned boolean := false;
+begin
+  if p_player_id is null or p_item_id is null then
+    raise exception 'A player and daily reward item are required';
+  end if;
+
+  select * into v_item
+  from public.marketplace_items
+  where id = p_item_id;
+
+  if not found or not v_item.daily_reward_only then
+    raise exception 'This is not a daily reward item';
+  end if;
+
+  if v_item.item_type = 'boost' then
+    insert into public.player_boost_inventory (player_id, item_id)
+    values (p_player_id, p_item_id);
+  else
+    insert into public.player_inventory (player_id, item_id)
+    values (p_player_id, p_item_id)
+    on conflict (player_id, item_id) do nothing;
+    get diagnostics v_inventory_rows = row_count;
+    v_already_owned := v_inventory_rows = 0;
+  end if;
+
+  return jsonb_build_object(
+    'id', v_item.id,
+    'name', v_item.name,
+    'item_type', v_item.item_type,
+    'rarity', v_item.rarity,
+    'already_owned', v_already_owned
+  );
+end;
+$$;
+
+revoke all on function public.grant_daily_reward_item(uuid, text)
+from public, anon, authenticated;
 
 create or replace function public.purchase_marketplace_item(p_item_id text)
 returns text
@@ -2220,6 +2624,9 @@ begin
 
   if not found then
     raise exception 'Marketplace item not found';
+  end if;
+  if v_item.daily_reward_only then
+    raise exception 'This item can only be earned through daily rewards';
   end if;
   if v_item.available_until is not null and v_item.available_until <= now() then
     raise exception 'This limited-time item is no longer available';
