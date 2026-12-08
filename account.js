@@ -63,6 +63,13 @@ let storageCategory = 'cosmetics';
 let boostTimer = null;
 let boostExpiryRefreshPending = false;
 let recoveryCountdownTimer = null;
+let publicGuestToken = null;
+
+try {
+    publicGuestToken = window.localStorage.getItem('neonArenaPublicGuestToken');
+} catch (error) {
+    console.warn('Guest lobby token cannot be persisted in this browser.', error);
+}
 
 function setMessage(message, type = '') {
     accountMessage.textContent = message;
@@ -862,6 +869,97 @@ window.getActiveGameBoosts = async function () {
     if (error) throw error;
     activeBoosts = data || [];
     return activeBoosts.filter((boost) => new Date(boost.expires_at).getTime() > Date.now());
+};
+
+async function getPublicLobbyIdentity(displayName) {
+    if (currentUser) {
+        const { data, error } = await supabaseClient
+            .from('profiles')
+            .select('display_name, carmichaels')
+            .eq('id', currentUser.id)
+            .single();
+        if (error) throw error;
+        return {
+            player_id: currentUser.id,
+            is_guest: false,
+            guest_token: null,
+            display_name: data.display_name,
+            balance: data.carmichaels
+        };
+    }
+
+    const { data, error } = await supabaseClient.rpc('ensure_public_guest_player', {
+        p_guest_token: publicGuestToken,
+        p_display_name: displayName || 'Player'
+    });
+    if (error) throw error;
+    publicGuestToken = data.guest_token;
+    try {
+        window.localStorage.setItem('neonArenaPublicGuestToken', publicGuestToken);
+    } catch (storageError) {
+        console.warn('Guest lobby token cannot be persisted in this browser.', storageError);
+    }
+    return data;
+}
+
+async function updatePublicWallet(balance, isGuest = !currentUser) {
+    const numericBalance = Number(balance);
+    if (!Number.isInteger(numericBalance) || numericBalance < 0) return;
+    if (currentUser && !isGuest) {
+        const balanceChanged = currentBalance !== numericBalance;
+        currentBalance = numericBalance;
+        accountBalance.textContent = formatCarmichaels(numericBalance);
+        updateMarketplaceBalance(numericBalance);
+        if (balanceChanged) {
+            await loadTransactions(currentUser);
+        }
+    }
+    window.dispatchEvent(new CustomEvent('wallet:balance', {
+        detail: { balance: numericBalance }
+    }));
+}
+
+window.findPublicLobbyMatch = async function (wager, displayName) {
+    const identity = await getPublicLobbyIdentity(displayName);
+    const { data, error } = await supabaseClient.rpc('find_public_lobby_match', {
+        p_wager: wager,
+        p_guest_token: identity.guest_token,
+        p_display_name: identity.display_name
+    });
+    if (error) throw error;
+    await updatePublicWallet(data.balance, identity.is_guest);
+    return { ...data, player_id: identity.player_id, is_guest: identity.is_guest };
+};
+
+window.getPublicLobbyStatus = async function (matchId, isGuest = !currentUser) {
+    const { data, error } = await supabaseClient.rpc('get_public_lobby_status', {
+        p_match_id: matchId,
+        p_guest_token: isGuest ? publicGuestToken : null
+    });
+    if (error) throw error;
+    await updatePublicWallet(data.balance, isGuest);
+    return data;
+};
+
+window.submitPublicLobbyMove = async function (matchId, move, isGuest = !currentUser) {
+    const { data, error } = await supabaseClient.rpc('submit_public_lobby_move', {
+        p_match_id: matchId,
+        p_move: move,
+        p_guest_token: isGuest ? publicGuestToken : null
+    });
+    if (error) throw error;
+    await updatePublicWallet(data.balance, isGuest);
+    return data;
+};
+
+window.cancelPublicLobbyMatch = async function (matchId, isGuest = !currentUser) {
+    const { data, error } = await supabaseClient.rpc('cancel_public_lobby_match', {
+        p_match_id: matchId,
+        p_guest_token: isGuest ? publicGuestToken : null
+    });
+    if (error) throw error;
+    await updatePublicWallet(data.balance, isGuest);
+    return data;
 };
 
 window.startWageredMatch = async function (matchId, mode, wager) {

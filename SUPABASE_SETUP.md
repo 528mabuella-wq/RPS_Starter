@@ -89,6 +89,19 @@ server-generated 50/50 flip. A correct guess credits 50 Carmichaels, and the
 next flip is locked until the balance returns to 0. An incorrect guess starts
 a server-enforced 15-second cooldown.
 
+## Public player matches
+
+Rerun [`supabase/schema.sql`](./supabase/schema.sql) to enable public Best of 5
+matchmaking. Players may join with an account or as a guest. Public wagers are
+optional; the lobby pairs only players who chose the same amount, and deducts
+both wagers only after a match is found. Moves are hidden until both players
+confirm. The winner receives the wager pot (with the existing Money boost rules
+applied); public match state and guest wallets are managed through restricted
+database functions. If an active match has no move activity for 5 minutes, it
+is cancelled and both wagers are refunded. The timeout is processed on the next
+match-status check or public matchmaking request; no scheduled database job is
+required.
+
 ## Stage 7: Player profile setup
 
 Rerun [`supabase/schema.sql`](./supabase/schema.sql) to create the private

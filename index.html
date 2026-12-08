@@ -90,6 +90,26 @@
     </div>
   </dialog>
 
+  <dialog class="play-mode-dialog" id="playModeDialog" aria-labelledby="playModeTitle">
+    <section class="play-mode-panel">
+      <p class="eyebrow">CHOOSE YOUR ARENA</p>
+      <h2 id="playModeTitle">How do you want to play?</h2>
+      <p>Practice against the computer or find another player in the public lobby.</p>
+      <div class="play-mode-options">
+        <button id="playComputerOption" type="button">
+          <span class="play-mode-icon" aria-hidden="true">CPU</span>
+          <strong>Play the computer</strong>
+          <small>Practice solo or start a wagered match.</small>
+        </button>
+        <button id="playPublicOption" type="button">
+          <span class="play-mode-icon" aria-hidden="true">PVP</span>
+          <strong>Public lobby</strong>
+          <small>Match with a player. Lock in your move and wait for theirs.</small>
+        </button>
+      </div>
+    </section>
+  </dialog>
+
   <dialog class="name-dialog" id="nameDialog" aria-labelledby="nameDialogTitle">
     <form class="name-form" id="nameForm" method="dialog">
       <div class="name-dialog-topline">
@@ -434,13 +454,13 @@
       </header>
 
       <section class="match-controls" aria-label="Game mode and wager">
-        <fieldset class="mode-picker">
+        <fieldset class="mode-picker" id="modePicker">
           <legend>GAME MODE</legend>
-          <label>
+          <label id="endlessModeLabel">
             <input id="endlessMode" type="radio" name="gameMode" value="endless">
             <span>Endless</span>
           </label>
-          <label>
+          <label id="bestOf5ModeLabel">
             <input id="bestOf5Mode" type="radio" name="gameMode" value="best-of-5" checked>
             <span>Best of 5</span>
           </label>
@@ -456,6 +476,8 @@
           Start match <span aria-hidden="true">↗</span>
         </button>
       </section>
+      <p class="public-match-hint" id="publicMatchHint" hidden>Public matches are Best of 5. You’ll be paired with someone who chose the same wager. Your balance is only charged once you’re matched.</p>
+      <p class="online-status" id="onlineStatus" role="status" aria-live="polite" hidden></p>
 
       <section class="move-selector" id="choiceButtons" aria-labelledby="moveSelectorTitle">
         <div class="move-selector-heading">
@@ -501,6 +523,9 @@
           </div>
         </div>
       </section>
+      <button class="confirm-online-choice" id="confirmOnlineChoice" type="button" hidden disabled>
+        Confirm my move
+      </button>
 
       <div class="matchup-heading">
         <span class="matchup-step">STEP 2</span>
@@ -523,7 +548,7 @@
         <div class="col-12 col-md-5">
           <div class="choice-card">
             <span class="fighter-tag fighter-tag-cpu">CPU</span>
-            <h2 class="h5">THE MACHINE</h2>
+            <h2 class="h5" id="opponentLabel">THE MACHINE</h2>
             <img id="computerImg" src="images/mystery.svg" alt="Computer choice">
             <p class="fighter-caption">COMPUTER'S MOVE</p>
           </div>

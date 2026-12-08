@@ -1,7 +1,11 @@
 // Collect a player name in the custom entry dialog, with a generic fallback.
 let playerName = "";
 let accountIsAuthenticated = false;
+let guestNameChosen = false;
 const instructionsDialog = document.getElementById('instructionsDialog');
+const playModeDialog = document.getElementById('playModeDialog');
+const playComputerOption = document.getElementById('playComputerOption');
+const playPublicOption = document.getElementById('playPublicOption');
 const nameDialog = document.getElementById('nameDialog');
 const nameInput = document.getElementById('nameInput');
 const nameForm = document.getElementById('nameForm');
@@ -13,6 +17,24 @@ const classicArtworkOption = document.getElementById('classicArtwork');
 const battleAnimationsOption = document.getElementById('battleAnimations');
 let artworkStyle = 'custom';
 let battleAnimations = true;
+let selectedPlayMode = null;
+let publicLobbyMatchId = null;
+let publicPlayerId = null;
+let publicPlayerIsGuest = false;
+let publicLobbyState = 'idle';
+let publicJoinPending = false;
+let pendingOnlineChoice = null;
+let onlineChoiceSubmitted = false;
+let publicMoveSubmitting = false;
+let lastPublicRoundShown = 0;
+let publicPollTimer = null;
+let publicPollInProgress = false;
+try {
+    publicLobbyMatchId = window.sessionStorage.getItem('neonArenaPublicMatchId');
+    publicPlayerIsGuest = window.sessionStorage.getItem('neonArenaPublicMatchIsGuest') === 'true';
+} catch (error) {
+    console.warn('Public match cannot be restored after a page refresh.', error);
+}
 
 function setPlayerName(value) {
     playerName = value.trim() || "Player";
@@ -27,26 +49,73 @@ function setPlayerName(value) {
 nameForm.addEventListener('submit', function (event) {
     event.preventDefault();
     setPlayerName(nameInput.value);
+    guestNameChosen = true;
     nameDialog.close();
 });
 
 document.getElementById('nameSkip').addEventListener('click', function () {
     setPlayerName("");
+    guestNameChosen = true;
     nameDialog.close();
 });
 
 nameDialog.addEventListener('close', function () {
-    if (!playerName) {
+    if (!guestNameChosen && !accountIsAuthenticated) {
         setPlayerName(nameInput.value);
+        guestNameChosen = true;
     }
 });
 
 function continueToNameEntry() {
-    if (accountIsAuthenticated) {
-        return;
+    playModeDialog.showModal();
+    playComputerOption.focus();
+}
+
+function configurePlayMode(mode) {
+    selectedPlayMode = mode;
+    const publicMode = mode === 'public';
+    document.getElementById('modePicker').hidden = publicMode;
+    document.getElementById('publicMatchHint').hidden = !publicMode;
+    document.getElementById('onlineStatus').hidden = !publicMode;
+    document.getElementById('endlessModeLabel').hidden = publicMode;
+    document.getElementById('endlessMode').disabled = publicMode;
+    document.getElementById('bestOf5Mode').checked = true;
+    document.getElementById('bestOf5Mode').disabled = publicMode;
+    document.getElementById('wagerInput').min = publicMode ? '0' : '1';
+    document.getElementById('wagerInput').max = publicMode ? '100000000' : '100000';
+    document.querySelector('.score-computer .score-label').textContent =
+        publicMode ? 'OPPONENT' : 'COMPUTER';
+    document.getElementById('opponentLabel').textContent =
+        publicMode ? 'OPPONENT' : 'THE MACHINE';
+    document.querySelector('.arena-title').textContent =
+        publicMode ? 'Find a challenger' : 'Choose your attack';
+    document.querySelector('.arena-instructions').textContent = publicMode
+        ? 'Join the public lobby, lock in your move, and wait for your opponent to choose theirs.'
+        : 'Click rock, paper, or scissors below. Then see how your move matches up against the computer.';
+    document.querySelector('.rail-note span:last-child').textContent = publicMode
+        ? 'PUBLIC LOBBY — FIRST TO 3 WINS'
+        : 'CHOOSE ENDLESS OR FIRST TO 3 ROUND WINS';
+    document.getElementById('onlineStatus').textContent = publicMode
+        ? 'Choose a wager, then find an opponent. You can play as a guest or sign in.'
+        : '';
+    document.getElementById('confirmOnlineChoice').hidden = true;
+    document.getElementById('confirmOnlineChoice').disabled = true;
+    document.getElementById('choiceButtons').classList.remove('d-none');
+    document.getElementById('winBanner').classList.add('d-none');
+    choiceButtons.forEach((button) => {
+        button.disabled = publicMode;
+    });
+    updateWagerControls();
+    if (publicMode) {
+        document.getElementById('roundResult').textContent =
+            'Find a public match to start playing against another person.';
+        if (publicLobbyMatchId) {
+            void resumePublicLobbyMatch();
+        }
+    } else {
+        document.getElementById('roundResult').textContent =
+            'Choose one attack above to start your round.';
     }
-    nameDialog.showModal();
-    nameInput.focus();
 }
 
 window.addEventListener('account:profile', function (event) {
@@ -62,6 +131,7 @@ window.addEventListener('account:profile', function (event) {
     }
     if (accountIsAuthenticated) {
         nameInput.value = event.detail.displayName;
+        guestNameChosen = true;
         setPlayerName(event.detail.displayName);
         if (nameDialog.open) {
             nameDialog.close();
@@ -69,6 +139,31 @@ window.addEventListener('account:profile', function (event) {
         return;
     }
     setPlayerName('Player');
+});
+
+window.addEventListener('wallet:balance', function (event) {
+    document.getElementById('headerBalance').textContent =
+        Number(event.detail.balance).toLocaleString();
+});
+
+playModeDialog.addEventListener('cancel', (event) => event.preventDefault());
+
+playComputerOption.addEventListener('click', function () {
+    playModeDialog.close();
+    configurePlayMode('computer');
+    if (!accountIsAuthenticated && !guestNameChosen) {
+        nameDialog.showModal();
+        nameInput.focus();
+    }
+});
+
+playPublicOption.addEventListener('click', function () {
+    playModeDialog.close();
+    configurePlayMode('public');
+    if (!accountIsAuthenticated && !guestNameChosen) {
+        nameDialog.showModal();
+        nameInput.focus();
+    }
 });
 
 document.getElementById('instructionsStart').addEventListener('click', function () {
@@ -198,8 +293,384 @@ function createSparks() {
     battleStage.appendChild(sparks);
 }
 
+function updatePublicMatchButton() {
+    const startButton = document.getElementById('startMatchButton');
+    const wagerInput = document.getElementById('wagerInput');
+    const searching = publicLobbyState === 'searching';
+    const active = publicLobbyState === 'active';
+    startButton.disabled = active || publicJoinPending;
+    startButton.firstChild.textContent = searching
+        ? publicJoinPending ? 'Joining lobby ' : 'Cancel search '
+        : active
+            ? 'Match in progress '
+            : publicLobbyState === 'complete'
+                ? 'Find another opponent '
+                : 'Find opponent ';
+    wagerInput.disabled = searching || active;
+}
+
+function schedulePublicMatchPoll() {
+    if (publicPollTimer) {
+        window.clearTimeout(publicPollTimer);
+    }
+    if (!publicLobbyMatchId || !['searching', 'active'].includes(publicLobbyState)) return;
+    publicPollTimer = window.setTimeout(pollPublicMatch, 1200);
+}
+
+function updatePublicScore(data) {
+    playerWins = Number(data.your_score) || 0;
+    computerWins = Number(data.opponent_score) || 0;
+    document.getElementById('playerScore').textContent = String(playerWins);
+    document.getElementById('computerScore').textContent = String(computerWins);
+    if (data.opponent_name) {
+        document.getElementById('opponentLabel').textContent = data.opponent_name;
+    }
+}
+
+function setPublicPlayerMoveControls(enabled) {
+    choiceButtons.forEach((button) => {
+        button.disabled = !enabled;
+    });
+    document.getElementById('confirmOnlineChoice').hidden = true;
+    document.getElementById('confirmOnlineChoice').disabled = true;
+}
+
+function activatePublicMatch(data) {
+    const newlyActive = publicLobbyState !== 'active';
+    const hasUnseenRound = Number(data.completed_round) > lastPublicRoundShown;
+    publicLobbyState = 'active';
+    publicJoinPending = false;
+    activeGameMode = 'best-of-5';
+    activeWager = Number(data.wager) || 0;
+    if (data.player_id) publicPlayerId = data.player_id;
+    if (typeof data.is_guest === 'boolean') publicPlayerIsGuest = data.is_guest;
+    updatePublicScore(data);
+    if (newlyActive) {
+        lastPublicRoundShown = 0;
+        onlineChoiceSubmitted = false;
+        pendingOnlineChoice = null;
+        document.getElementById('winBanner').classList.add('d-none');
+        document.getElementById('choiceButtons').classList.remove('d-none');
+        playerImage.src = 'images/mystery.svg';
+        computerImage.src = 'images/mystery.svg';
+        playerImage.alt = 'Your move';
+        computerImage.alt = 'Opponent move';
+    }
+
+    if (data.your_move_submitted) {
+        onlineChoiceSubmitted = true;
+        pendingOnlineChoice = null;
+        setPublicPlayerMoveControls(false);
+    } else if (publicMoveSubmitting || hasUnseenRound) {
+        onlineChoiceSubmitted = publicMoveSubmitting;
+        setPublicPlayerMoveControls(false);
+    } else if (data.status !== 'completed') {
+        onlineChoiceSubmitted = false;
+        choiceButtons.forEach((button) => {
+            button.disabled = false;
+        });
+    }
+
+    if (data.opponent_name) {
+        document.getElementById('onlineStatus').textContent =
+            data.your_move_submitted
+                ? 'Your move is locked in. Waiting for your opponent to choose theirs...'
+                : data.opponent_move_submitted
+                    ? `${data.opponent_name} has locked in a move. Choose yours and confirm it.`
+                    : `Matched with ${data.opponent_name}. Choose a move, then confirm it.`;
+    } else {
+        document.getElementById('onlineStatus').textContent =
+            'Opponent found. Choose a move, then confirm it.';
+    }
+    document.getElementById('roundResult').textContent = 'First to 3 round wins takes the match.';
+    updatePublicMatchButton();
+}
+
+async function showPublicRoundResult(data) {
+    lastPublicRoundShown = Number(data.completed_round);
+    updatePublicScore(data);
+    pendingOnlineChoice = null;
+    onlineChoiceSubmitted = false;
+    const playerMove = data.last_your_move;
+    const opponentMove = data.last_opponent_move;
+    playerImage.src = choiceImages[artworkStyle][playerMove];
+    playerImage.alt = `${playerMove} chosen by ${playerName}`;
+    computerImage.src = choiceImages[artworkStyle][opponentMove];
+    computerImage.alt = `${opponentMove} chosen by ${data.opponent_name || 'the opponent'}`;
+
+    try {
+        await Promise.all([playerImage.decode(), computerImage.decode()]);
+    } catch (error) {
+        console.error('Unable to load public match move images.', error);
+        document.getElementById('roundResult').textContent =
+            'The round finished, but a move image could not be loaded.';
+    }
+
+    const outcome = data.last_outcome === 'win'
+        ? 'player-win'
+        : data.last_outcome === 'loss'
+            ? 'computer-win'
+            : 'tie';
+    const animateBattle = battleAnimations &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    clearBattleAnimation();
+    if (animateBattle) {
+        document.body.classList.add('battle-active');
+        battleStage.classList.add(`is-${outcome}`);
+        await new Promise((resolve) => window.setTimeout(resolve, 420));
+        document.body.classList.add('battle-flash');
+        battleStage.classList.add('battle-impact');
+        createSparks();
+        await new Promise((resolve) => window.setTimeout(resolve, 830));
+        document.body.classList.remove('battle-active', 'battle-flash');
+    }
+
+    document.getElementById('roundResult').textContent =
+        outcome === 'player-win'
+            ? 'You won that round!'
+            : outcome === 'computer-win'
+                ? 'Your opponent won that round.'
+                : 'Tie round — no point awarded.';
+    setPublicPlayerMoveControls(false);
+    onlineStatusForNextRound(data);
+}
+
+function onlineStatusForNextRound(data) {
+    if (data.status === 'completed') {
+        finishPublicMatch(data);
+        return;
+    }
+    document.getElementById('onlineStatus').textContent =
+        `Round ${Number(data.completed_round) + 1} of your Best of 5. Choose and confirm your next move.`;
+    choiceButtons.forEach((button) => {
+        button.disabled = false;
+    });
+}
+
+function finishPublicMatch(data) {
+    publicLobbyState = 'complete';
+    publicLobbyMatchId = null;
+    if (publicPollTimer) {
+        window.clearTimeout(publicPollTimer);
+        publicPollTimer = null;
+    }
+    try {
+        window.sessionStorage.removeItem('neonArenaPublicMatchId');
+        window.sessionStorage.removeItem('neonArenaPublicMatchIsGuest');
+    } catch (error) {
+        console.warn('Completed public match could not be cleared from this browser.', error);
+    }
+    document.getElementById('choiceButtons').classList.add('d-none');
+    document.getElementById('confirmOnlineChoice').hidden = true;
+    document.getElementById('winBanner').classList.remove('d-none');
+    document.getElementById('winMessage').textContent =
+        `${data.winner_name || 'A player'} wins the public match ${data.your_score}-${data.opponent_score}!`;
+    document.getElementById('roundResult').textContent = data.you_won_match
+        ? `You won! Your wager payout was added to your balance.`
+        : 'Match complete. Your wager has been settled.';
+    document.getElementById('onlineStatus').textContent =
+        data.you_won_match
+            ? 'You won the match and your payout has been credited, including any active Money boost.'
+            : 'The match is over. Start a new search whenever you are ready.';
+    updatePublicMatchButton();
+}
+
+async function pollPublicMatch() {
+    if (!publicLobbyMatchId || publicPollInProgress ||
+        !['searching', 'active'].includes(publicLobbyState)) return;
+    publicPollInProgress = true;
+    try {
+        const status = await window.getPublicLobbyStatus(publicLobbyMatchId, publicPlayerIsGuest);
+        if (status.player_id) publicPlayerId = status.player_id;
+        if (typeof status.is_guest === 'boolean') publicPlayerIsGuest = status.is_guest;
+
+        if (status.status === 'cancelled') {
+            publicLobbyState = 'idle';
+            publicJoinPending = false;
+            publicLobbyMatchId = null;
+            try {
+                window.sessionStorage.removeItem('neonArenaPublicMatchId');
+                window.sessionStorage.removeItem('neonArenaPublicMatchIsGuest');
+            } catch (error) {
+                console.warn('Cancelled public match could not be cleared from this browser.', error);
+            }
+            document.getElementById('onlineStatus').textContent =
+                status.cancel_reason === 'opponent_insufficient_balance'
+                    ? 'A queued player no longer had enough balance. Search again to find another opponent.'
+                    : status.cancel_reason === 'inactive_timeout'
+                        ? 'The match timed out after 5 minutes without a move. Both wagers were refunded.'
+                        : 'Lobby search cancelled.';
+            updateWagerControls();
+            return;
+        }
+
+        if (status.status === 'waiting') {
+            publicLobbyState = 'searching';
+            publicJoinPending = false;
+            updatePublicMatchButton();
+            document.getElementById('onlineStatus').textContent =
+                `Searching for a player who chose ${Number(status.wager).toLocaleString()} Carmichaels... No funds are deducted until you match.`;
+            schedulePublicMatchPoll();
+            return;
+        }
+
+        activatePublicMatch(status);
+        if (Number(status.completed_round) > lastPublicRoundShown) {
+            await showPublicRoundResult(status);
+        }
+        if (status.status === 'completed') {
+            finishPublicMatch(status);
+            return;
+        }
+        if (status.your_move_submitted) {
+            onlineChoiceSubmitted = true;
+            pendingOnlineChoice = null;
+            setPublicPlayerMoveControls(false);
+            document.getElementById('onlineStatus').textContent = status.opponent_move_submitted
+                ? 'Both moves are locked. Revealing the round...'
+                : 'Your move is locked in. Waiting for your opponent to choose theirs...';
+        } else if (status.opponent_move_submitted) {
+            document.getElementById('onlineStatus').textContent =
+                `${status.opponent_name} has locked in a move. Choose yours and confirm it.`;
+        }
+        schedulePublicMatchPoll();
+    } catch (error) {
+        console.error('Unable to refresh public match status.', error);
+        publicJoinPending = false;
+        updatePublicMatchButton();
+        document.getElementById('onlineStatus').textContent =
+            'Lost connection to the lobby. Retrying...';
+        schedulePublicMatchPoll();
+    } finally {
+        publicPollInProgress = false;
+    }
+}
+
+async function resumePublicLobbyMatch() {
+    if (!publicLobbyMatchId) return;
+    publicLobbyState = 'searching';
+    publicJoinPending = true;
+    document.getElementById('onlineStatus').textContent = 'Reconnecting to your public match...';
+    updatePublicMatchButton();
+    await pollPublicMatch();
+}
+
+async function startPublicLobbySearch() {
+    if (publicLobbyState === 'searching') {
+        try {
+            await window.cancelPublicLobbyMatch(publicLobbyMatchId, publicPlayerIsGuest);
+            publicLobbyState = 'idle';
+            publicLobbyMatchId = null;
+            if (publicPollTimer) window.clearTimeout(publicPollTimer);
+            try {
+                window.sessionStorage.removeItem('neonArenaPublicMatchId');
+                window.sessionStorage.removeItem('neonArenaPublicMatchIsGuest');
+            } catch (error) {
+                console.warn('Cancelled public match could not be cleared from this browser.', error);
+            }
+            document.getElementById('onlineStatus').textContent = 'Lobby search cancelled.';
+        } catch (error) {
+            console.error('Unable to cancel the public lobby search.', error);
+            document.getElementById('onlineStatus').textContent =
+                error.message || 'The lobby search could not be cancelled.';
+        }
+        updateWagerControls();
+        return;
+    }
+
+    if (publicLobbyState === 'active') return;
+    const wager = Number(document.getElementById('wagerInput').value);
+    if (!Number.isInteger(wager) || wager < 0 || wager > 100000000) {
+        document.getElementById('onlineStatus').textContent =
+            'Choose a whole-number wager from 0 to 100,000,000.';
+        return;
+    }
+
+    publicLobbyState = 'searching';
+    publicJoinPending = true;
+    document.getElementById('winBanner').classList.add('d-none');
+    document.getElementById('choiceButtons').classList.remove('d-none');
+    document.getElementById('playerScore').textContent = '0';
+    document.getElementById('computerScore').textContent = '0';
+    playerWins = 0;
+    computerWins = 0;
+    playerImage.src = 'images/mystery.svg';
+    computerImage.src = 'images/mystery.svg';
+    document.getElementById('onlineStatus').textContent =
+        'Joining the public lobby...';
+    updatePublicMatchButton();
+    try {
+        const match = await window.findPublicLobbyMatch(wager, playerName);
+        publicJoinPending = false;
+        publicLobbyMatchId = match.match_id;
+        publicPlayerId = match.player_id;
+        publicPlayerIsGuest = match.is_guest;
+        activeWager = Number(match.wager);
+        lastPublicRoundShown = 0;
+        onlineChoiceSubmitted = false;
+        pendingOnlineChoice = null;
+        try {
+            window.sessionStorage.setItem('neonArenaPublicMatchId', publicLobbyMatchId);
+            window.sessionStorage.setItem('neonArenaPublicMatchIsGuest', String(publicPlayerIsGuest));
+        } catch (error) {
+            console.warn('Public match cannot be restored after a page refresh.', error);
+        }
+        if (match.status === 'active') {
+            activatePublicMatch(match);
+        } else {
+            document.getElementById('onlineStatus').textContent =
+                `Searching for a player who chose ${wager.toLocaleString()} Carmichaels... No funds are deducted until you match.`;
+        }
+        updateWagerControls();
+        schedulePublicMatchPoll();
+    } catch (error) {
+        console.error('Unable to join public matchmaking.', error);
+        publicJoinPending = false;
+        publicLobbyState = 'idle';
+        document.getElementById('onlineStatus').textContent =
+            error.message || 'Could not join the public lobby.';
+        updateWagerControls();
+    }
+}
+
+function selectPublicMove(move) {
+    if (publicLobbyState !== 'active' || onlineChoiceSubmitted) return;
+    pendingOnlineChoice = move;
+    playerImage.src = choiceImages[artworkStyle][move];
+    playerImage.alt = `${move} selected by ${playerName}, awaiting confirmation`;
+    document.getElementById('confirmOnlineChoice').hidden = false;
+    document.getElementById('confirmOnlineChoice').disabled = false;
+    document.getElementById('onlineStatus').textContent =
+        `${move[0].toUpperCase()}${move.slice(1)} selected. Confirm it to lock in your move and wait for your opponent.`;
+}
+
+async function confirmPublicMove() {
+    if (publicLobbyState !== 'active' || !pendingOnlineChoice || onlineChoiceSubmitted) return;
+    const move = pendingOnlineChoice;
+    onlineChoiceSubmitted = true;
+    publicMoveSubmitting = true;
+    pendingOnlineChoice = null;
+    setPublicPlayerMoveControls(false);
+    document.getElementById('onlineStatus').textContent =
+        'Move locked. Waiting for your opponent to choose theirs...';
+    try {
+        await window.submitPublicLobbyMove(publicLobbyMatchId, move, publicPlayerIsGuest);
+    } catch (error) {
+        console.error('Unable to submit your public match move.', error);
+        document.getElementById('onlineStatus').textContent =
+            error.message || 'Your move could not be submitted. Checking the match state...';
+    } finally {
+        publicMoveSubmitting = false;
+    }
+    await pollPublicMatch();
+}
+
 // Resolve a round only after its battle animation has finished.
 async function playRound(playerChoice){
+    if (selectedPlayMode === 'public') {
+        selectPublicMove(playerChoice);
+        return;
+    }
     // Ignore repeated input during a battle or after the series is decided.
     const winTarget = activeGameMode === 'best-of-5' ? 3 : Infinity;
     if (roundInProgress ||
@@ -358,6 +829,11 @@ async function settleActiveMatch(result) {
 }
 
 document.getElementById('startMatchButton').addEventListener('click', async function () {
+    if (selectedPlayMode === 'public') {
+        await startPublicLobbySearch();
+        return;
+    }
+
     if (matchStarted) {
         if (activeGameMode === 'endless') {
             matchStarted = false;
@@ -459,18 +935,27 @@ document.getElementById('bestOf5Mode').addEventListener('change', function () {
 
 function updateWagerControls() {
     const endlessSelected = document.getElementById('endlessMode').checked;
+    const publicMode = selectedPlayMode === 'public';
     const wagerField = document.getElementById('wagerField');
     const wagerInput = document.getElementById('wagerInput');
     const startButton = document.getElementById('startMatchButton');
     const modeInputs = document.querySelectorAll('input[name="gameMode"]');
     modeInputs.forEach((input) => {
-        input.disabled = matchStarted;
+        input.disabled = matchStarted || publicMode;
     });
-    wagerField.classList.toggle('is-disabled', endlessSelected);
-    wagerInput.disabled = endlessSelected || matchStarted;
+    wagerField.classList.toggle('is-disabled', endlessSelected && !publicMode);
+    wagerInput.disabled = publicMode
+        ? ['searching', 'active'].includes(publicLobbyState)
+        : endlessSelected || matchStarted;
     startButton.disabled = matchStarted && activeGameMode !== 'endless';
     document.getElementById('wagerLabel').textContent =
-        endlessSelected ? 'NO WAGER' : 'WAGER · CARMICHAELS';
+        publicMode
+            ? 'MATCH WAGER · CARMICHAELS'
+            : endlessSelected ? 'NO WAGER' : 'WAGER · CARMICHAELS';
+    if (publicMode) {
+        updatePublicMatchButton();
+        return;
+    }
     startButton.firstChild.textContent = matchStarted && activeGameMode === 'endless'
         ? 'End endless '
         : endlessSelected ? 'Start endless ' : 'Start match ';
@@ -481,6 +966,7 @@ function updateWagerControls() {
 }
 
 updateWagerControls();
+document.getElementById('confirmOnlineChoice').addEventListener('click', confirmPublicMove);
 
 document.getElementById('resetBtn').addEventListener('click', async function () {
     if (matchStarted && activeGameMode !== 'endless') {

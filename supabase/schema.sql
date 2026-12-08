@@ -346,6 +346,724 @@ begin
 end;
 $$;
 
+create table if not exists public.public_lobby_guests (
+  id uuid primary key default gen_random_uuid(),
+  guest_token uuid not null unique default gen_random_uuid(),
+  display_name text not null check (char_length(btrim(display_name)) between 1 and 28),
+  carmichaels integer not null default 1000 check (carmichaels >= 0),
+  created_at timestamptz not null default now()
+);
+
+alter table public.public_lobby_guests enable row level security;
+revoke all on table public.public_lobby_guests from public, anon, authenticated;
+
+create table if not exists public.public_lobby_matches (
+  id uuid primary key default gen_random_uuid(),
+  status text not null default 'waiting'
+    check (status in ('waiting', 'active', 'completed', 'cancelled')),
+  wager integer not null check (wager between 0 and 100000000),
+  player_one_id uuid not null,
+  player_one_is_guest boolean not null,
+  player_one_name text not null,
+  player_two_id uuid,
+  player_two_is_guest boolean,
+  player_two_name text,
+  player_one_choice text check (player_one_choice in ('rock', 'paper', 'scissors')),
+  player_two_choice text check (player_two_choice in ('rock', 'paper', 'scissors')),
+  player_one_score integer not null default 0,
+  player_two_score integer not null default 0,
+  completed_round integer not null default 0,
+  last_player_one_choice text,
+  last_player_two_choice text,
+  last_result text check (last_result in ('player_one', 'player_two', 'tie')),
+  winner_is_player_one boolean,
+  cancel_reason text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists public_lobby_waiting_wager_idx
+  on public.public_lobby_matches (wager, created_at)
+  where status = 'waiting';
+
+alter table public.public_lobby_matches enable row level security;
+revoke all on table public.public_lobby_matches from public, anon, authenticated;
+
+create or replace function public.ensure_public_guest_player(
+  p_guest_token uuid,
+  p_display_name text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_guest public.public_lobby_guests%rowtype;
+  v_name text := left(btrim(coalesce(p_display_name, 'Player')), 28);
+begin
+  if auth.uid() is not null then
+    raise exception 'Signed-in players do not need a guest identity';
+  end if;
+  if v_name = '' then
+    v_name := 'Player';
+  end if;
+
+  if p_guest_token is not null then
+    select * into v_guest
+    from public.public_lobby_guests
+    where guest_token = p_guest_token
+    for update;
+  end if;
+
+  if found then
+    update public.public_lobby_guests
+    set display_name = v_name
+    where id = v_guest.id
+    returning * into v_guest;
+  else
+    insert into public.public_lobby_guests (display_name)
+    values (v_name)
+    returning * into v_guest;
+  end if;
+
+  return jsonb_build_object(
+    'player_id', v_guest.id,
+    'is_guest', true,
+    'guest_token', v_guest.guest_token,
+    'display_name', v_guest.display_name,
+    'balance', v_guest.carmichaels
+  );
+end;
+$$;
+
+revoke all on function public.ensure_public_guest_player(uuid, text) from public;
+grant execute on function public.ensure_public_guest_player(uuid, text) to anon, authenticated;
+
+create or replace function public.resolve_public_lobby_player(p_guest_token uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_identity jsonb;
+begin
+  if auth.uid() is not null then
+    select jsonb_build_object(
+      'player_id', profile.id,
+      'is_guest', false,
+      'display_name', profile.display_name,
+      'balance', profile.carmichaels
+    )
+    into v_identity
+    from public.profiles profile
+    where profile.id = auth.uid();
+  elsif p_guest_token is not null then
+    select jsonb_build_object(
+      'player_id', guest.id,
+      'is_guest', true,
+      'display_name', guest.display_name,
+      'balance', guest.carmichaels
+    )
+    into v_identity
+    from public.public_lobby_guests guest
+    where guest.guest_token = p_guest_token;
+  end if;
+
+  if v_identity is null then
+    raise exception 'Public lobby identity not found';
+  end if;
+  return v_identity;
+end;
+$$;
+
+revoke all on function public.resolve_public_lobby_player(uuid) from public, anon, authenticated;
+
+create or replace function public.expire_public_lobby_match_if_stale(p_match_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_match public.public_lobby_matches%rowtype;
+  v_balance integer;
+begin
+  select * into v_match
+  from public.public_lobby_matches
+  where id = p_match_id
+  for update;
+
+  if not found
+     or v_match.status <> 'active'
+     or v_match.updated_at > now() - interval '5 minutes' then
+    return false;
+  end if;
+
+  if v_match.wager > 0 then
+    if v_match.player_one_is_guest then
+      update public.public_lobby_guests
+      set carmichaels = carmichaels + v_match.wager
+      where id = v_match.player_one_id
+      returning carmichaels into v_balance;
+      if not found then
+        raise exception 'Could not refund the first player after an inactive match';
+      end if;
+    else
+      update public.profiles
+      set carmichaels = carmichaels + v_match.wager
+      where id = v_match.player_one_id
+      returning carmichaels into v_balance;
+      if not found then
+        raise exception 'Could not refund the first player after an inactive match';
+      end if;
+      insert into public.carmichaels_transactions (
+        player_id, amount, balance_after, transaction_type, note
+      )
+      values (
+        v_match.player_one_id, v_match.wager, v_balance,
+        'public_match_refund', 'Public match inactivity refund'
+      );
+    end if;
+
+    if v_match.player_two_is_guest then
+      update public.public_lobby_guests
+      set carmichaels = carmichaels + v_match.wager
+      where id = v_match.player_two_id
+      returning carmichaels into v_balance;
+      if not found then
+        raise exception 'Could not refund the second player after an inactive match';
+      end if;
+    else
+      update public.profiles
+      set carmichaels = carmichaels + v_match.wager
+      where id = v_match.player_two_id
+      returning carmichaels into v_balance;
+      if not found then
+        raise exception 'Could not refund the second player after an inactive match';
+      end if;
+      insert into public.carmichaels_transactions (
+        player_id, amount, balance_after, transaction_type, note
+      )
+      values (
+        v_match.player_two_id, v_match.wager, v_balance,
+        'public_match_refund', 'Public match inactivity refund'
+      );
+    end if;
+  end if;
+
+  update public.public_lobby_matches
+  set status = 'cancelled',
+      cancel_reason = 'inactive_timeout',
+      updated_at = now()
+  where id = p_match_id;
+  return true;
+end;
+$$;
+
+revoke all on function public.expire_public_lobby_match_if_stale(uuid)
+from public, anon, authenticated;
+
+create or replace function public.find_public_lobby_match(
+  p_wager integer,
+  p_guest_token uuid default null,
+  p_display_name text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_identity jsonb := public.resolve_public_lobby_player(p_guest_token);
+  v_player_id uuid := (v_identity->>'player_id')::uuid;
+  v_is_guest boolean := (v_identity->>'is_guest')::boolean;
+  v_player_name text := v_identity->>'display_name';
+  v_balance integer;
+  v_candidate public.public_lobby_matches%rowtype;
+  v_opponent_balance integer;
+  v_active_match_id uuid;
+  v_match_id uuid;
+begin
+  if p_wager is null or p_wager < 0 or p_wager > 100000000 then
+    raise exception 'Wager must be a whole number between 0 and 100000000';
+  end if;
+
+  perform pg_advisory_xact_lock(1907331025);
+
+  for v_active_match_id in
+    select id
+    from public.public_lobby_matches
+    where status = 'active'
+      and (
+        (player_one_id = v_player_id and player_one_is_guest = v_is_guest)
+        or (player_two_id = v_player_id and player_two_is_guest = v_is_guest)
+      )
+  loop
+    perform public.expire_public_lobby_match_if_stale(v_active_match_id);
+  end loop;
+
+  if v_is_guest then
+    select carmichaels into v_balance
+    from public.public_lobby_guests
+    where id = v_player_id
+    for update;
+  else
+    select carmichaels into v_balance
+    from public.profiles
+    where id = v_player_id
+    for update;
+  end if;
+  if not found then
+    raise exception 'Player wallet not found';
+  end if;
+  if v_balance < p_wager then
+    raise exception 'Your balance is lower than the selected wager';
+  end if;
+  if exists (
+    select 1
+    from public.public_lobby_matches queued_match
+    where queued_match.status = 'active'
+      and (
+        (queued_match.player_one_id = v_player_id and queued_match.player_one_is_guest = v_is_guest)
+        or (queued_match.player_two_id = v_player_id and queued_match.player_two_is_guest = v_is_guest)
+      )
+  ) then
+    raise exception 'Finish your current public match first';
+  end if;
+
+  select * into v_candidate
+  from public.public_lobby_matches queued_match
+  where queued_match.status = 'waiting'
+    and queued_match.player_one_id = v_player_id
+    and queued_match.player_one_is_guest = v_is_guest
+  for update;
+  if found then
+    if v_candidate.wager <> p_wager then
+      raise exception 'Cancel your current lobby search before changing your wager';
+    end if;
+    return jsonb_build_object(
+      'status', 'waiting',
+      'match_id', v_candidate.id,
+      'balance', v_balance,
+      'wager', v_candidate.wager
+    );
+  end if;
+
+  for v_candidate in
+    select * from public.public_lobby_matches queued_match
+    where queued_match.status = 'waiting'
+      and queued_match.wager = p_wager
+      and not (
+        queued_match.player_one_id = v_player_id
+        and queued_match.player_one_is_guest = v_is_guest
+      )
+    order by queued_match.created_at
+    for update skip locked
+  loop
+    if v_candidate.player_one_is_guest then
+      select carmichaels into v_opponent_balance
+      from public.public_lobby_guests
+      where id = v_candidate.player_one_id
+      for update;
+    else
+      select carmichaels into v_opponent_balance
+      from public.profiles
+      where id = v_candidate.player_one_id
+      for update;
+    end if;
+
+    if not found or v_opponent_balance < p_wager then
+      update public.public_lobby_matches
+      set status = 'cancelled', cancel_reason = 'opponent_insufficient_balance',
+          updated_at = now()
+      where id = v_candidate.id;
+      continue;
+    end if;
+
+    if p_wager > 0 then
+      if v_is_guest then
+        update public.public_lobby_guests
+        set carmichaels = carmichaels - p_wager
+        where id = v_player_id;
+      else
+        update public.profiles
+        set carmichaels = carmichaels - p_wager
+        where id = v_player_id;
+        insert into public.carmichaels_transactions (
+          player_id, amount, balance_after, transaction_type, note
+        )
+        values (
+          v_player_id, -p_wager, v_balance - p_wager,
+          'public_match_wager', 'Public lobby wager'
+        );
+      end if;
+
+      if v_candidate.player_one_is_guest then
+        update public.public_lobby_guests
+        set carmichaels = carmichaels - p_wager
+        where id = v_candidate.player_one_id;
+      else
+        update public.profiles
+        set carmichaels = carmichaels - p_wager
+        where id = v_candidate.player_one_id;
+        insert into public.carmichaels_transactions (
+          player_id, amount, balance_after, transaction_type, note
+        )
+        values (
+          v_candidate.player_one_id, -p_wager, v_opponent_balance - p_wager,
+          'public_match_wager', 'Public lobby wager'
+        );
+      end if;
+    end if;
+
+    update public.public_lobby_matches
+    set status = 'active',
+        player_two_id = v_player_id,
+        player_two_is_guest = v_is_guest,
+        player_two_name = v_player_name,
+        updated_at = now()
+    where id = v_candidate.id;
+
+    return jsonb_build_object(
+      'status', 'active',
+      'match_id', v_candidate.id,
+      'balance', v_balance - p_wager,
+      'wager', p_wager,
+      'opponent_name', v_candidate.player_one_name
+    );
+  end loop;
+
+  insert into public.public_lobby_matches (
+    wager, player_one_id, player_one_is_guest, player_one_name
+  )
+  values (p_wager, v_player_id, v_is_guest, v_player_name)
+  returning id into v_match_id;
+
+  return jsonb_build_object(
+    'status', 'waiting',
+    'match_id', v_match_id,
+    'balance', v_balance,
+    'wager', p_wager
+  );
+end;
+$$;
+
+revoke all on function public.find_public_lobby_match(integer, uuid, text) from public;
+grant execute on function public.find_public_lobby_match(integer, uuid, text) to anon, authenticated;
+
+create or replace function public.get_public_lobby_status(
+  p_match_id uuid,
+  p_guest_token uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_identity jsonb := public.resolve_public_lobby_player(p_guest_token);
+  v_player_id uuid := (v_identity->>'player_id')::uuid;
+  v_is_guest boolean := (v_identity->>'is_guest')::boolean;
+  v_match public.public_lobby_matches%rowtype;
+  v_is_player_one boolean;
+  v_is_player_two boolean;
+begin
+  select * into v_match
+  from public.public_lobby_matches
+  where id = p_match_id;
+  if not found then
+    raise exception 'Public match not found';
+  end if;
+
+  v_is_player_one := coalesce(
+    v_match.player_one_id = v_player_id
+    and v_match.player_one_is_guest = v_is_guest,
+    false
+  );
+  v_is_player_two := coalesce(
+    v_match.player_two_id = v_player_id
+    and v_match.player_two_is_guest = v_is_guest,
+    false
+  );
+  if not v_is_player_one and not v_is_player_two then
+    raise exception 'You are not a participant in this public match';
+  end if;
+
+  perform public.expire_public_lobby_match_if_stale(p_match_id);
+  select * into v_match
+  from public.public_lobby_matches
+  where id = p_match_id;
+  v_identity := public.resolve_public_lobby_player(p_guest_token);
+
+  return jsonb_build_object(
+    'status', v_match.status,
+    'match_id', v_match.id,
+    'player_id', v_player_id,
+    'is_guest', v_is_guest,
+    'opponent_name', case when v_is_player_one then v_match.player_two_name else v_match.player_one_name end,
+    'wager', v_match.wager,
+    'balance', (v_identity->>'balance')::integer,
+    'your_score', case when v_is_player_one then v_match.player_one_score else v_match.player_two_score end,
+    'opponent_score', case when v_is_player_one then v_match.player_two_score else v_match.player_one_score end,
+    'completed_round', v_match.completed_round,
+    'your_move_submitted', case when v_is_player_one then v_match.player_one_choice is not null else v_match.player_two_choice is not null end,
+    'opponent_move_submitted', case when v_is_player_one then v_match.player_two_choice is not null else v_match.player_one_choice is not null end,
+    'last_your_move', case when v_is_player_one then v_match.last_player_one_choice else v_match.last_player_two_choice end,
+    'last_opponent_move', case when v_is_player_one then v_match.last_player_two_choice else v_match.last_player_one_choice end,
+    'last_outcome', case
+      when v_match.last_result = 'tie' then 'tie'
+      when v_match.last_result is null then null
+      when (v_match.last_result = 'player_one') = v_is_player_one then 'win'
+      else 'loss'
+    end,
+    'you_won_match', case
+      when v_match.status <> 'completed' then null
+      else v_match.winner_is_player_one = v_is_player_one
+    end,
+    'winner_name', case
+      when v_match.status <> 'completed' then null
+      when v_match.winner_is_player_one then v_match.player_one_name
+      else v_match.player_two_name
+    end,
+    'cancel_reason', v_match.cancel_reason
+  );
+end;
+$$;
+
+revoke all on function public.get_public_lobby_status(uuid, uuid) from public;
+grant execute on function public.get_public_lobby_status(uuid, uuid) to anon, authenticated;
+
+create or replace function public.cancel_public_lobby_match(
+  p_match_id uuid,
+  p_guest_token uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_identity jsonb := public.resolve_public_lobby_player(p_guest_token);
+  v_player_id uuid := (v_identity->>'player_id')::uuid;
+  v_is_guest boolean := (v_identity->>'is_guest')::boolean;
+begin
+  update public.public_lobby_matches
+  set status = 'cancelled', cancel_reason = 'cancelled_by_player', updated_at = now()
+  where id = p_match_id
+    and status = 'waiting'
+    and player_one_id = v_player_id
+    and player_one_is_guest = v_is_guest;
+
+  if not found then
+    raise exception 'Lobby search is no longer waiting and cannot be cancelled';
+  end if;
+
+  return public.get_public_lobby_status(p_match_id, p_guest_token);
+end;
+$$;
+
+revoke all on function public.cancel_public_lobby_match(uuid, uuid) from public;
+grant execute on function public.cancel_public_lobby_match(uuid, uuid) to anon, authenticated;
+
+create or replace function public.submit_public_lobby_move(
+  p_match_id uuid,
+  p_move text,
+  p_guest_token uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_identity jsonb := public.resolve_public_lobby_player(p_guest_token);
+  v_player_id uuid := (v_identity->>'player_id')::uuid;
+  v_is_guest boolean := (v_identity->>'is_guest')::boolean;
+  v_match public.public_lobby_matches%rowtype;
+  v_is_player_one boolean;
+  v_is_player_two boolean;
+  v_player_one_move text;
+  v_player_two_move text;
+  v_result text;
+  v_player_one_score integer;
+  v_player_two_score integer;
+  v_winner_is_player_one boolean;
+  v_multiplier integer := 2;
+  v_payout integer;
+  v_winner_balance integer;
+begin
+  if p_move is null or p_move not in ('rock', 'paper', 'scissors') then
+    raise exception 'Choose rock, paper, or scissors';
+  end if;
+
+  select * into v_match
+  from public.public_lobby_matches
+  where id = p_match_id
+  for update;
+  if not found then
+    raise exception 'Public match not found';
+  end if;
+
+  v_is_player_one := coalesce(
+    v_match.player_one_id = v_player_id
+    and v_match.player_one_is_guest = v_is_guest,
+    false
+  );
+  v_is_player_two := coalesce(
+    v_match.player_two_id = v_player_id
+    and v_match.player_two_is_guest = v_is_guest,
+    false
+  );
+  if not v_is_player_one and not v_is_player_two then
+    raise exception 'You are not a participant in this public match';
+  end if;
+
+  if v_match.status = 'active'
+     and v_match.updated_at <= now() - interval '5 minutes' then
+    perform public.expire_public_lobby_match_if_stale(p_match_id);
+    return public.get_public_lobby_status(p_match_id, p_guest_token);
+  end if;
+  if v_match.status <> 'active' then
+    raise exception 'This public match is not active';
+  end if;
+
+  if v_is_player_one then
+    if v_match.player_one_choice is not null then
+      raise exception 'You already confirmed your move for this round';
+    end if;
+    v_player_one_move := p_move;
+    v_player_two_move := v_match.player_two_choice;
+  else
+    if v_match.player_two_choice is not null then
+      raise exception 'You already confirmed your move for this round';
+    end if;
+    v_player_one_move := v_match.player_one_choice;
+    v_player_two_move := p_move;
+  end if;
+
+  if v_is_player_one then
+    update public.public_lobby_matches
+    set player_one_choice = p_move, updated_at = now()
+    where id = p_match_id;
+  else
+    update public.public_lobby_matches
+    set player_two_choice = p_move, updated_at = now()
+    where id = p_match_id;
+  end if;
+
+  if v_player_one_move is null or v_player_two_move is null then
+    return public.get_public_lobby_status(p_match_id, p_guest_token);
+  end if;
+
+  if v_player_one_move = v_player_two_move then
+    v_result := 'tie';
+    v_player_one_score := v_match.player_one_score;
+    v_player_two_score := v_match.player_two_score;
+  elsif (v_player_one_move = 'rock' and v_player_two_move = 'scissors')
+     or (v_player_one_move = 'paper' and v_player_two_move = 'rock')
+     or (v_player_one_move = 'scissors' and v_player_two_move = 'paper') then
+    v_result := 'player_one';
+    v_player_one_score := v_match.player_one_score + 1;
+    v_player_two_score := v_match.player_two_score;
+  else
+    v_result := 'player_two';
+    v_player_one_score := v_match.player_one_score;
+    v_player_two_score := v_match.player_two_score + 1;
+  end if;
+
+  v_winner_is_player_one := v_player_one_score >= 3;
+  if v_player_two_score >= 3 then
+    v_winner_is_player_one := false;
+  end if;
+
+  update public.public_lobby_matches
+  set player_one_choice = null,
+      player_two_choice = null,
+      last_player_one_choice = v_player_one_move,
+      last_player_two_choice = v_player_two_move,
+      last_result = v_result,
+      completed_round = completed_round + 1,
+      player_one_score = v_player_one_score,
+      player_two_score = v_player_two_score,
+      status = case when v_player_one_score >= 3 or v_player_two_score >= 3 then 'completed' else 'active' end,
+      winner_is_player_one = case when v_player_one_score >= 3 or v_player_two_score >= 3 then v_winner_is_player_one else null end,
+      updated_at = now()
+  where id = p_match_id;
+
+  if v_player_one_score >= 3 or v_player_two_score >= 3 then
+    if v_winner_is_player_one and not v_match.player_one_is_guest and exists (
+      select 1
+      from public.player_boost_inventory inventory
+      join public.marketplace_items item on item.id = inventory.item_id
+      where inventory.player_id = v_match.player_one_id
+        and item.boost_type = 'money'
+        and inventory.expires_at > now()
+    ) then
+      v_multiplier := 3;
+    elsif not v_winner_is_player_one and not v_match.player_two_is_guest and exists (
+      select 1
+      from public.player_boost_inventory inventory
+      join public.marketplace_items item on item.id = inventory.item_id
+      where inventory.player_id = v_match.player_two_id
+        and item.boost_type = 'money'
+        and inventory.expires_at > now()
+    ) then
+      v_multiplier := 3;
+    end if;
+    v_payout := v_match.wager * v_multiplier;
+
+    if v_winner_is_player_one then
+      if v_match.player_one_is_guest then
+        update public.public_lobby_guests
+        set carmichaels = carmichaels + v_payout
+        where id = v_match.player_one_id
+        returning carmichaels into v_winner_balance;
+      else
+        update public.profiles
+        set carmichaels = carmichaels + v_payout
+        where id = v_match.player_one_id
+        returning carmichaels into v_winner_balance;
+        insert into public.carmichaels_transactions (
+          player_id, amount, balance_after, transaction_type, note
+        )
+        values (
+          v_match.player_one_id, v_payout, v_winner_balance,
+          case when v_multiplier = 3 then 'public_match_win_money_boost' else 'public_match_win' end,
+          'Public lobby match winnings'
+        );
+      end if;
+    else
+      if v_match.player_two_is_guest then
+        update public.public_lobby_guests
+        set carmichaels = carmichaels + v_payout
+        where id = v_match.player_two_id
+        returning carmichaels into v_winner_balance;
+      else
+        update public.profiles
+        set carmichaels = carmichaels + v_payout
+        where id = v_match.player_two_id
+        returning carmichaels into v_winner_balance;
+        insert into public.carmichaels_transactions (
+          player_id, amount, balance_after, transaction_type, note
+        )
+        values (
+          v_match.player_two_id, v_payout, v_winner_balance,
+          case when v_multiplier = 3 then 'public_match_win_money_boost' else 'public_match_win' end,
+          'Public lobby match winnings'
+        );
+      end if;
+    end if;
+  end if;
+
+  return public.get_public_lobby_status(p_match_id, p_guest_token);
+end;
+$$;
+
+revoke all on function public.submit_public_lobby_move(uuid, text, uuid) from public;
+grant execute on function public.submit_public_lobby_move(uuid, text, uuid) to anon, authenticated;
+
 create table if not exists public.player_recovery_state (
   player_id uuid primary key references auth.users (id) on delete cascade,
   next_flip_at timestamptz
