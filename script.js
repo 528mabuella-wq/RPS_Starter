@@ -10,6 +10,7 @@ const publicLobbyBrowser = document.getElementById('publicLobbyBrowser');
 const publicLobbyList = document.getElementById('publicLobbyList');
 const publicLobbyListStatus = document.getElementById('publicLobbyListStatus');
 const refreshPublicLobbyButton = document.getElementById('refreshPublicLobby');
+const returnToComputerButton = document.getElementById('returnToComputer');
 const nameDialog = document.getElementById('nameDialog');
 const nameInput = document.getElementById('nameInput');
 const nameForm = document.getElementById('nameForm');
@@ -318,6 +319,7 @@ function updatePublicMatchButton() {
     const searching = publicLobbyState === 'searching';
     const active = publicLobbyState === 'active';
     startButton.disabled = active || publicJoinPending || publicChallengePending;
+    returnToComputerButton.disabled = active || publicJoinPending || publicChallengePending;
     startButton.firstChild.textContent = searching
         ? publicJoinPending ? 'Joining lobby ' : 'Cancel search '
         : active
@@ -457,6 +459,45 @@ async function challengePublicPlayer(matchId) {
         publicChallengePending = false;
         updateWagerControls();
         renderPublicLobbyPlayers(publicLobbyPlayers);
+    }
+}
+
+async function returnToComputerMode() {
+    if (publicLobbyState === 'active' || publicJoinPending || publicChallengePending) return;
+    returnToComputerButton.disabled = true;
+    try {
+        if (publicLobbyState === 'searching' && publicLobbyMatchId) {
+            await window.cancelPublicLobbyMatch(publicLobbyMatchId, publicPlayerIsGuest);
+        }
+
+        if (publicPollTimer) {
+            window.clearTimeout(publicPollTimer);
+            publicPollTimer = null;
+        }
+        if (publicLobbyRefreshTimer) {
+            window.clearTimeout(publicLobbyRefreshTimer);
+            publicLobbyRefreshTimer = null;
+        }
+        publicLobbyState = 'idle';
+        publicLobbyMatchId = null;
+        publicPlayerId = null;
+        publicJoinPending = false;
+        try {
+            window.sessionStorage.removeItem('neonArenaPublicMatchId');
+            window.sessionStorage.removeItem('neonArenaPublicMatchIsGuest');
+        } catch (error) {
+            console.warn('Public match could not be cleared from this browser.', error);
+        }
+        configurePlayMode('computer');
+    } catch (error) {
+        console.error('Unable to leave the public lobby.', error);
+        await pollPublicMatch();
+        if (publicLobbyState !== 'active') {
+            document.getElementById('onlineStatus').textContent =
+                error.message || 'Could not leave the public lobby. Try again.';
+        }
+    } finally {
+        returnToComputerButton.disabled = false;
     }
 }
 
@@ -1134,6 +1175,9 @@ function updateWagerControls() {
 }
 
 updateWagerControls();
+returnToComputerButton.addEventListener('click', function () {
+    void returnToComputerMode();
+});
 refreshPublicLobbyButton.addEventListener('click', function () {
     if (publicLobbyRefreshTimer) {
         window.clearTimeout(publicLobbyRefreshTimer);
