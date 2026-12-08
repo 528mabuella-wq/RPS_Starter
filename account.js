@@ -941,6 +941,27 @@ window.getPublicLobbyStatus = async function (matchId, isGuest = !currentUser) {
     return data;
 };
 
+window.getPublicLobbyPlayers = async function (displayName) {
+    const identity = await getPublicLobbyIdentity(displayName);
+    const { data, error } = await supabaseClient.rpc('list_public_lobby_players', {
+        p_guest_token: identity.guest_token
+    });
+    if (error) throw error;
+    return data || [];
+};
+
+window.challengePublicLobbyPlayer = async function (matchId, wager, displayName) {
+    const identity = await getPublicLobbyIdentity(displayName);
+    const { data, error } = await supabaseClient.rpc('challenge_public_lobby_player', {
+        p_match_id: matchId,
+        p_wager: wager,
+        p_guest_token: identity.guest_token
+    });
+    if (error) throw error;
+    await updatePublicWallet(data.balance, identity.is_guest);
+    return { ...data, player_id: identity.player_id, is_guest: identity.is_guest };
+};
+
 window.submitPublicLobbyMove = async function (matchId, move, isGuest = !currentUser) {
     const { data, error } = await supabaseClient.rpc('submit_public_lobby_move', {
         p_match_id: matchId,

@@ -604,6 +604,13 @@ begin
     perform public.expire_public_lobby_match_if_stale(v_active_match_id);
   end loop;
 
+  update public.public_lobby_matches
+  set status = 'cancelled',
+      cancel_reason = 'search_timeout',
+      updated_at = now()
+  where status = 'waiting'
+    and updated_at <= now() - interval '5 minutes';
+
   if v_is_guest then
     select carmichaels into v_balance
     from public.public_lobby_guests
@@ -753,6 +760,240 @@ $$;
 revoke all on function public.find_public_lobby_match(integer, uuid, text) from public;
 grant execute on function public.find_public_lobby_match(integer, uuid, text) to anon, authenticated;
 
+create or replace function public.list_public_lobby_players(
+  p_guest_token uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_identity jsonb := public.resolve_public_lobby_player(p_guest_token);
+  v_player_id uuid := (v_identity->>'player_id')::uuid;
+  v_is_guest boolean := (v_identity->>'is_guest')::boolean;
+  v_players jsonb;
+begin
+  update public.public_lobby_matches
+  set status = 'cancelled',
+      cancel_reason = 'search_timeout',
+      updated_at = now()
+  where status = 'waiting'
+    and updated_at <= now() - interval '5 minutes';
+
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'match_id', seekers.id,
+        'player_name', seekers.player_one_name,
+        'wager', seekers.wager,
+        'queued_at', seekers.created_at
+      )
+      order by seekers.created_at desc
+    ),
+    '[]'::jsonb
+  )
+  into v_players
+  from (
+    select id, player_one_name, wager, created_at
+    from public.public_lobby_matches
+    where status = 'waiting'
+      and not (player_one_id = v_player_id and player_one_is_guest = v_is_guest)
+    order by created_at desc
+    limit 50
+  ) seekers;
+
+  return v_players;
+end;
+$$;
+
+revoke all on function public.list_public_lobby_players(uuid)
+from public, anon, authenticated;
+grant execute on function public.list_public_lobby_players(uuid) to anon, authenticated;
+
+create or replace function public.challenge_public_lobby_player(
+  p_match_id uuid,
+  p_wager integer,
+  p_guest_token uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_identity jsonb := public.resolve_public_lobby_player(p_guest_token);
+  v_player_id uuid := (v_identity->>'player_id')::uuid;
+  v_is_guest boolean := (v_identity->>'is_guest')::boolean;
+  v_player_name text := v_identity->>'display_name';
+  v_balance integer;
+  v_opponent_balance integer;
+  v_candidate public.public_lobby_matches%rowtype;
+  v_active_match_id uuid;
+begin
+  if p_wager is null or p_wager < 0 or p_wager > 100000000 then
+    raise exception 'Wager must be a whole number between 0 and 100000000';
+  end if;
+
+  perform pg_advisory_xact_lock(1907331025);
+
+  for v_active_match_id in
+    select id
+    from public.public_lobby_matches
+    where status = 'active'
+      and (
+        (player_one_id = v_player_id and player_one_is_guest = v_is_guest)
+        or (player_two_id = v_player_id and player_two_is_guest = v_is_guest)
+      )
+  loop
+    perform public.expire_public_lobby_match_if_stale(v_active_match_id);
+  end loop;
+
+  if v_is_guest then
+    select carmichaels into v_balance
+    from public.public_lobby_guests
+    where id = v_player_id
+    for update;
+  else
+    select carmichaels into v_balance
+    from public.profiles
+    where id = v_player_id
+    for update;
+  end if;
+  if not found then
+    raise exception 'Player wallet not found';
+  end if;
+  if exists (
+    select 1
+    from public.public_lobby_matches
+    where status = 'active'
+      and (
+        (player_one_id = v_player_id and player_one_is_guest = v_is_guest)
+        or (player_two_id = v_player_id and player_two_is_guest = v_is_guest)
+      )
+  ) then
+    raise exception 'Finish your current public match first';
+  end if;
+
+  update public.public_lobby_matches
+  set status = 'cancelled',
+      cancel_reason = 'search_timeout',
+      updated_at = now()
+  where status = 'waiting'
+    and updated_at <= now() - interval '5 minutes';
+
+  select * into v_candidate
+  from public.public_lobby_matches
+  where id = p_match_id
+    and status = 'waiting'
+  for update;
+  if not found then
+    raise exception 'That player is no longer looking for a match';
+  end if;
+  if v_candidate.player_one_id = v_player_id
+     and v_candidate.player_one_is_guest = v_is_guest then
+    raise exception 'You cannot challenge your own lobby entry';
+  end if;
+  if v_candidate.wager <> p_wager then
+    raise exception 'Your wager must match the other player''s wager';
+  end if;
+  if v_balance < p_wager then
+    raise exception 'Your balance is lower than the selected wager';
+  end if;
+
+  if v_candidate.player_one_is_guest then
+    select carmichaels into v_opponent_balance
+    from public.public_lobby_guests
+    where id = v_candidate.player_one_id
+    for update;
+  else
+    select carmichaels into v_opponent_balance
+    from public.profiles
+    where id = v_candidate.player_one_id
+    for update;
+  end if;
+  if not found or v_opponent_balance < p_wager then
+    update public.public_lobby_matches
+    set status = 'cancelled',
+        cancel_reason = 'opponent_insufficient_balance',
+        updated_at = now()
+    where id = v_candidate.id;
+    return jsonb_build_object(
+      'status', 'unavailable',
+      'balance', v_balance,
+      'wager', p_wager,
+      'opponent_name', v_candidate.player_one_name
+    );
+  end if;
+
+  update public.public_lobby_matches
+  set status = 'cancelled',
+      cancel_reason = 'cancelled_by_player',
+      updated_at = now()
+  where status = 'waiting'
+    and player_one_id = v_player_id
+    and player_one_is_guest = v_is_guest;
+
+  if p_wager > 0 then
+    if v_is_guest then
+      update public.public_lobby_guests
+      set carmichaels = carmichaels - p_wager
+      where id = v_player_id;
+    else
+      update public.profiles
+      set carmichaels = carmichaels - p_wager
+      where id = v_player_id;
+      insert into public.carmichaels_transactions (
+        player_id, amount, balance_after, transaction_type, note
+      )
+      values (
+        v_player_id, -p_wager, v_balance - p_wager,
+        'public_match_wager', 'Public lobby wager'
+      );
+    end if;
+
+    if v_candidate.player_one_is_guest then
+      update public.public_lobby_guests
+      set carmichaels = carmichaels - p_wager
+      where id = v_candidate.player_one_id;
+    else
+      update public.profiles
+      set carmichaels = carmichaels - p_wager
+      where id = v_candidate.player_one_id;
+      insert into public.carmichaels_transactions (
+        player_id, amount, balance_after, transaction_type, note
+      )
+      values (
+        v_candidate.player_one_id, -p_wager,
+        v_opponent_balance - p_wager,
+        'public_match_wager', 'Public lobby wager'
+      );
+    end if;
+  end if;
+
+  update public.public_lobby_matches
+  set status = 'active',
+      player_two_id = v_player_id,
+      player_two_is_guest = v_is_guest,
+      player_two_name = v_player_name,
+      updated_at = now()
+  where id = v_candidate.id;
+
+  return jsonb_build_object(
+    'status', 'active',
+    'match_id', v_candidate.id,
+    'balance', v_balance - p_wager,
+    'wager', p_wager,
+    'opponent_name', v_candidate.player_one_name
+  );
+end;
+$$;
+
+revoke all on function public.challenge_public_lobby_player(uuid, integer, uuid)
+from public, anon, authenticated;
+grant execute on function public.challenge_public_lobby_player(uuid, integer, uuid)
+to anon, authenticated;
+
 create or replace function public.get_public_lobby_status(
   p_match_id uuid,
   p_guest_token uuid default null
@@ -796,6 +1037,13 @@ begin
   from public.public_lobby_matches
   where id = p_match_id;
   v_identity := public.resolve_public_lobby_player(p_guest_token);
+  if v_match.status = 'waiting' then
+    update public.public_lobby_matches
+    set updated_at = now()
+    where id = p_match_id
+      and status = 'waiting'
+    returning * into v_match;
+  end if;
 
   return jsonb_build_object(
     'status', v_match.status,

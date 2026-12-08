@@ -4051,6 +4051,107 @@ body[data-equipped-banner]:not([data-equipped-banner=""]) .kill-screen-frame {
   line-height: 1.45;
 }
 
+.public-lobby-browser {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid rgba(66, 245, 197, 0.2);
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(66, 245, 197, 0.055), rgba(20, 22, 42, 0.82));
+}
+
+.public-lobby-browser[hidden] {
+  display: none;
+}
+
+.public-lobby-heading,
+.public-lobby-player {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.public-lobby-heading .eyebrow {
+  margin: 0 0 3px;
+  color: var(--accent-color);
+  font-size: 0.58rem;
+  letter-spacing: 0.14em;
+}
+
+.public-lobby-heading h3 {
+  margin: 0;
+  color: var(--text-color);
+  font-size: 0.92rem;
+}
+
+.public-lobby-refresh,
+.public-lobby-challenge {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid rgba(66, 245, 197, 0.3);
+  border-radius: 8px;
+  background: rgba(66, 245, 197, 0.08);
+  color: #bfffea;
+  font: inherit;
+  font-size: 0.65rem;
+  font-weight: 850;
+  cursor: pointer;
+}
+
+.public-lobby-refresh:hover,
+.public-lobby-challenge:not(:disabled):hover,
+.public-lobby-refresh:focus-visible,
+.public-lobby-challenge:focus-visible {
+  border-color: var(--accent-color);
+  background: rgba(66, 245, 197, 0.16);
+  outline: 2px solid rgba(66, 245, 197, 0.35);
+  outline-offset: 2px;
+}
+
+.public-lobby-list-status {
+  margin: 0;
+  color: var(--muted-color);
+  font-size: 0.66rem;
+}
+
+.public-lobby-list {
+  display: grid;
+  gap: 7px;
+}
+
+.public-lobby-player {
+  padding: 9px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 9px;
+  background: rgba(8, 10, 25, 0.42);
+}
+
+.public-lobby-player-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.public-lobby-player-copy strong {
+  overflow: hidden;
+  color: #f0f3ff;
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.public-lobby-player-copy span {
+  color: var(--muted-color);
+  font-size: 0.62rem;
+}
+
+.public-lobby-challenge:disabled,
+.public-lobby-refresh:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
 .online-status {
   margin: 0;
   padding: 9px 11px;
@@ -4099,6 +4200,14 @@ body[data-equipped-banner]:not([data-equipped-banner=""]) .kill-screen-frame {
 
   .play-mode-options button {
     min-height: 132px;
+  }
+
+  .public-lobby-browser {
+    padding: 11px;
+  }
+
+  .public-lobby-player {
+    align-items: flex-start;
   }
 }
 

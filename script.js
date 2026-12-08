@@ -6,6 +6,10 @@ const instructionsDialog = document.getElementById('instructionsDialog');
 const playModeDialog = document.getElementById('playModeDialog');
 const playComputerOption = document.getElementById('playComputerOption');
 const playPublicOption = document.getElementById('playPublicOption');
+const publicLobbyBrowser = document.getElementById('publicLobbyBrowser');
+const publicLobbyList = document.getElementById('publicLobbyList');
+const publicLobbyListStatus = document.getElementById('publicLobbyListStatus');
+const refreshPublicLobbyButton = document.getElementById('refreshPublicLobby');
 const nameDialog = document.getElementById('nameDialog');
 const nameInput = document.getElementById('nameInput');
 const nameForm = document.getElementById('nameForm');
@@ -29,6 +33,10 @@ let publicMoveSubmitting = false;
 let lastPublicRoundShown = 0;
 let publicPollTimer = null;
 let publicPollInProgress = false;
+let publicLobbyRefreshTimer = null;
+let publicLobbyRefreshInProgress = false;
+let publicChallengePending = false;
+let publicLobbyPlayers = [];
 try {
     publicLobbyMatchId = window.sessionStorage.getItem('neonArenaPublicMatchId');
     publicPlayerIsGuest = window.sessionStorage.getItem('neonArenaPublicMatchIsGuest') === 'true';
@@ -64,6 +72,9 @@ nameDialog.addEventListener('close', function () {
         setPlayerName(nameInput.value);
         guestNameChosen = true;
     }
+    if (selectedPlayMode === 'public') {
+        void refreshPublicLobbyPlayers();
+    }
 });
 
 function continueToNameEntry() {
@@ -74,6 +85,11 @@ function continueToNameEntry() {
 function configurePlayMode(mode) {
     selectedPlayMode = mode;
     const publicMode = mode === 'public';
+    publicLobbyBrowser.hidden = !publicMode;
+    if (!publicMode && publicLobbyRefreshTimer) {
+        window.clearTimeout(publicLobbyRefreshTimer);
+        publicLobbyRefreshTimer = null;
+    }
     document.getElementById('modePicker').hidden = publicMode;
     document.getElementById('publicMatchHint').hidden = !publicMode;
     document.getElementById('onlineStatus').hidden = !publicMode;
@@ -90,7 +106,7 @@ function configurePlayMode(mode) {
     document.querySelector('.arena-title').textContent =
         publicMode ? 'Find a challenger' : 'Choose your attack';
     document.querySelector('.arena-instructions').textContent = publicMode
-        ? 'Join the public lobby, lock in your move, and wait for your opponent to choose theirs.'
+        ? 'Challenge someone in the live lobby or search for a random opponent, then lock in your moves.'
         : 'Click rock, paper, or scissors below. Then see how your move matches up against the computer.';
     document.querySelector('.rail-note span:last-child').textContent = publicMode
         ? 'PUBLIC LOBBY — FIRST TO 3 WINS'
@@ -109,6 +125,9 @@ function configurePlayMode(mode) {
     if (publicMode) {
         document.getElementById('roundResult').textContent =
             'Find a public match to start playing against another person.';
+        if (accountIsAuthenticated || guestNameChosen) {
+            void refreshPublicLobbyPlayers();
+        }
         if (publicLobbyMatchId) {
             void resumePublicLobbyMatch();
         }
@@ -298,7 +317,7 @@ function updatePublicMatchButton() {
     const wagerInput = document.getElementById('wagerInput');
     const searching = publicLobbyState === 'searching';
     const active = publicLobbyState === 'active';
-    startButton.disabled = active || publicJoinPending;
+    startButton.disabled = active || publicJoinPending || publicChallengePending;
     startButton.firstChild.textContent = searching
         ? publicJoinPending ? 'Joining lobby ' : 'Cancel search '
         : active
@@ -306,7 +325,139 @@ function updatePublicMatchButton() {
             : publicLobbyState === 'complete'
                 ? 'Find another opponent '
                 : 'Find opponent ';
-    wagerInput.disabled = searching || active;
+    wagerInput.disabled = searching || active || publicChallengePending;
+}
+
+function renderPublicLobbyPlayers(players) {
+    publicLobbyPlayers = Array.isArray(players) ? players : [];
+    publicLobbyList.replaceChildren();
+
+    if (!publicLobbyPlayers.length) {
+        publicLobbyListStatus.textContent = 'No other players are searching right now.';
+        return;
+    }
+
+    publicLobbyListStatus.textContent =
+        `${publicLobbyPlayers.length} player${publicLobbyPlayers.length === 1 ? '' : 's'} looking for a match`;
+    const wagerValue = document.getElementById('wagerInput').value.trim();
+    const selectedWager = Number(wagerValue);
+    publicLobbyPlayers.forEach((player) => {
+        const row = document.createElement('article');
+        row.className = 'public-lobby-player';
+
+        const copy = document.createElement('div');
+        copy.className = 'public-lobby-player-copy';
+        const name = document.createElement('strong');
+        name.textContent = player.player_name || 'Player';
+        const wager = Number(player.wager);
+        const details = document.createElement('span');
+        details.textContent = `Best of 5 · ${wager.toLocaleString()} Carmichaels`;
+        copy.append(name, details);
+
+        const challengeButton = document.createElement('button');
+        challengeButton.className = 'public-lobby-challenge';
+        challengeButton.type = 'button';
+        challengeButton.dataset.matchId = player.match_id;
+        const wagerMatches = wagerValue !== '' &&
+            Number.isInteger(selectedWager) &&
+            selectedWager === wager;
+        challengeButton.textContent = wagerMatches ? 'Challenge' : 'Different wager';
+        challengeButton.disabled = !wagerMatches ||
+            publicChallengePending ||
+            publicJoinPending ||
+            publicLobbyState === 'active';
+        if (!wagerMatches) {
+            challengeButton.title = `Set your wager to ${wager.toLocaleString()} to challenge this player.`;
+        }
+
+        row.append(copy, challengeButton);
+        publicLobbyList.appendChild(row);
+    });
+}
+
+function schedulePublicLobbyRefresh() {
+    if (publicLobbyRefreshTimer) {
+        window.clearTimeout(publicLobbyRefreshTimer);
+    }
+    if (selectedPlayMode !== 'public' || publicLobbyState === 'active') return;
+    publicLobbyRefreshTimer = window.setTimeout(() => {
+        void refreshPublicLobbyPlayers();
+    }, 5000);
+}
+
+async function refreshPublicLobbyPlayers() {
+    if (selectedPlayMode !== 'public' ||
+        publicLobbyState === 'active' ||
+        publicLobbyRefreshInProgress) return;
+    publicLobbyRefreshInProgress = true;
+    refreshPublicLobbyButton.disabled = true;
+    try {
+        const players = await window.getPublicLobbyPlayers(playerName);
+        renderPublicLobbyPlayers(players);
+    } catch (error) {
+        console.error('Unable to load public lobby players.', error);
+        publicLobbyListStatus.textContent =
+            'Could not load players. Check the Supabase setup and refresh the list.';
+    } finally {
+        publicLobbyRefreshInProgress = false;
+        refreshPublicLobbyButton.disabled = false;
+        schedulePublicLobbyRefresh();
+    }
+}
+
+function rememberPublicMatch(match) {
+    publicLobbyMatchId = match.match_id;
+    publicPlayerId = match.player_id;
+    publicPlayerIsGuest = match.is_guest;
+    activeWager = Number(match.wager);
+    lastPublicRoundShown = 0;
+    onlineChoiceSubmitted = false;
+    pendingOnlineChoice = null;
+    try {
+        window.sessionStorage.setItem('neonArenaPublicMatchId', publicLobbyMatchId);
+        window.sessionStorage.setItem('neonArenaPublicMatchIsGuest', String(publicPlayerIsGuest));
+    } catch (error) {
+        console.warn('Public match cannot be restored after a page refresh.', error);
+    }
+}
+
+async function challengePublicPlayer(matchId) {
+    if (publicChallengePending || publicJoinPending || publicLobbyState === 'active') return;
+    const wagerValue = document.getElementById('wagerInput').value.trim();
+    const wager = Number(wagerValue);
+    if (wagerValue === '' || !Number.isInteger(wager) || wager < 0 || wager > 100000000) {
+        document.getElementById('onlineStatus').textContent =
+            'Choose a whole-number wager from 0 to 100,000,000.';
+        return;
+    }
+
+    publicChallengePending = true;
+    document.getElementById('onlineStatus').textContent = 'Sending your challenge...';
+    updatePublicMatchButton();
+    renderPublicLobbyPlayers(publicLobbyPlayers);
+    try {
+        const match = await window.challengePublicLobbyPlayer(matchId, wager, playerName);
+        if (match.status !== 'active') {
+            document.getElementById('onlineStatus').textContent =
+                `${match.opponent_name || 'That player'} is no longer available. Refresh the lobby and try another player.`;
+            void refreshPublicLobbyPlayers();
+            return;
+        }
+
+        rememberPublicMatch(match);
+        activatePublicMatch(match);
+        updateWagerControls();
+        schedulePublicMatchPoll();
+    } catch (error) {
+        console.error('Unable to challenge the selected public player.', error);
+        document.getElementById('onlineStatus').textContent =
+            error.message || 'The challenge could not be sent. Refresh the lobby and try again.';
+        void refreshPublicLobbyPlayers();
+    } finally {
+        publicChallengePending = false;
+        updateWagerControls();
+        renderPublicLobbyPlayers(publicLobbyPlayers);
+    }
 }
 
 function schedulePublicMatchPoll() {
@@ -340,6 +491,11 @@ function activatePublicMatch(data) {
     const hasUnseenRound = Number(data.completed_round) > lastPublicRoundShown;
     publicLobbyState = 'active';
     publicJoinPending = false;
+    publicLobbyBrowser.hidden = true;
+    if (publicLobbyRefreshTimer) {
+        window.clearTimeout(publicLobbyRefreshTimer);
+        publicLobbyRefreshTimer = null;
+    }
     activeGameMode = 'best-of-5';
     activeWager = Number(data.wager) || 0;
     if (data.player_id) publicPlayerId = data.player_id;
@@ -450,6 +606,7 @@ function onlineStatusForNextRound(data) {
 function finishPublicMatch(data) {
     publicLobbyState = 'complete';
     publicLobbyMatchId = null;
+    publicLobbyBrowser.hidden = false;
     if (publicPollTimer) {
         window.clearTimeout(publicPollTimer);
         publicPollTimer = null;
@@ -473,14 +630,20 @@ function finishPublicMatch(data) {
             ? 'You won the match and your payout has been credited, including any active Money boost.'
             : 'The match is over. Start a new search whenever you are ready.';
     updatePublicMatchButton();
+    void refreshPublicLobbyPlayers();
 }
 
 async function pollPublicMatch() {
-    if (!publicLobbyMatchId || publicPollInProgress ||
-        !['searching', 'active'].includes(publicLobbyState)) return;
+    if (!publicLobbyMatchId || !['searching', 'active'].includes(publicLobbyState)) return;
+    if (publicPollInProgress) {
+        schedulePublicMatchPoll();
+        return;
+    }
     publicPollInProgress = true;
+    const polledMatchId = publicLobbyMatchId;
     try {
-        const status = await window.getPublicLobbyStatus(publicLobbyMatchId, publicPlayerIsGuest);
+        const status = await window.getPublicLobbyStatus(polledMatchId, publicPlayerIsGuest);
+        if (publicLobbyMatchId !== polledMatchId) return;
         if (status.player_id) publicPlayerId = status.player_id;
         if (typeof status.is_guest === 'boolean') publicPlayerIsGuest = status.is_guest;
 
@@ -488,6 +651,7 @@ async function pollPublicMatch() {
             publicLobbyState = 'idle';
             publicJoinPending = false;
             publicLobbyMatchId = null;
+            publicLobbyBrowser.hidden = true;
             try {
                 window.sessionStorage.removeItem('neonArenaPublicMatchId');
                 window.sessionStorage.removeItem('neonArenaPublicMatchIsGuest');
@@ -499,8 +663,14 @@ async function pollPublicMatch() {
                     ? 'A queued player no longer had enough balance. Search again to find another opponent.'
                     : status.cancel_reason === 'inactive_timeout'
                         ? 'The match timed out after 5 minutes without a move. Both wagers were refunded.'
-                        : 'Lobby search cancelled.';
+                        : status.cancel_reason === 'search_timeout'
+                            ? 'Your lobby search expired after 5 minutes. Search again to join the lobby.'
+                            : 'Lobby search cancelled.';
             updateWagerControls();
+            if (selectedPlayMode === 'public') {
+                publicLobbyBrowser.hidden = false;
+                void refreshPublicLobbyPlayers();
+            }
             return;
         }
 
@@ -508,6 +678,7 @@ async function pollPublicMatch() {
             publicLobbyState = 'searching';
             publicJoinPending = false;
             updatePublicMatchButton();
+            renderPublicLobbyPlayers(publicLobbyPlayers);
             document.getElementById('onlineStatus').textContent =
                 `Searching for a player who chose ${Number(status.wager).toLocaleString()} Carmichaels... No funds are deducted until you match.`;
             schedulePublicMatchPoll();
@@ -535,9 +706,11 @@ async function pollPublicMatch() {
         }
         schedulePublicMatchPoll();
     } catch (error) {
+        if (publicLobbyMatchId !== polledMatchId) return;
         console.error('Unable to refresh public match status.', error);
         publicJoinPending = false;
         updatePublicMatchButton();
+        renderPublicLobbyPlayers(publicLobbyPlayers);
         document.getElementById('onlineStatus').textContent =
             'Lost connection to the lobby. Retrying...';
         schedulePublicMatchPoll();
@@ -552,6 +725,7 @@ async function resumePublicLobbyMatch() {
     publicJoinPending = true;
     document.getElementById('onlineStatus').textContent = 'Reconnecting to your public match...';
     updatePublicMatchButton();
+    renderPublicLobbyPlayers(publicLobbyPlayers);
     await pollPublicMatch();
 }
 
@@ -575,12 +749,14 @@ async function startPublicLobbySearch() {
                 error.message || 'The lobby search could not be cancelled.';
         }
         updateWagerControls();
+        void refreshPublicLobbyPlayers();
         return;
     }
 
     if (publicLobbyState === 'active') return;
-    const wager = Number(document.getElementById('wagerInput').value);
-    if (!Number.isInteger(wager) || wager < 0 || wager > 100000000) {
+    const wagerValue = document.getElementById('wagerInput').value.trim();
+    const wager = Number(wagerValue);
+    if (wagerValue === '' || !Number.isInteger(wager) || wager < 0 || wager > 100000000) {
         document.getElementById('onlineStatus').textContent =
             'Choose a whole-number wager from 0 to 100,000,000.';
         return;
@@ -599,29 +775,20 @@ async function startPublicLobbySearch() {
     document.getElementById('onlineStatus').textContent =
         'Joining the public lobby...';
     updatePublicMatchButton();
+    renderPublicLobbyPlayers(publicLobbyPlayers);
     try {
         const match = await window.findPublicLobbyMatch(wager, playerName);
         publicJoinPending = false;
-        publicLobbyMatchId = match.match_id;
-        publicPlayerId = match.player_id;
-        publicPlayerIsGuest = match.is_guest;
-        activeWager = Number(match.wager);
-        lastPublicRoundShown = 0;
-        onlineChoiceSubmitted = false;
-        pendingOnlineChoice = null;
-        try {
-            window.sessionStorage.setItem('neonArenaPublicMatchId', publicLobbyMatchId);
-            window.sessionStorage.setItem('neonArenaPublicMatchIsGuest', String(publicPlayerIsGuest));
-        } catch (error) {
-            console.warn('Public match cannot be restored after a page refresh.', error);
-        }
+        rememberPublicMatch(match);
         if (match.status === 'active') {
             activatePublicMatch(match);
         } else {
             document.getElementById('onlineStatus').textContent =
                 `Searching for a player who chose ${wager.toLocaleString()} Carmichaels... No funds are deducted until you match.`;
+            renderPublicLobbyPlayers(publicLobbyPlayers);
         }
         updateWagerControls();
+        void refreshPublicLobbyPlayers();
         schedulePublicMatchPoll();
     } catch (error) {
         console.error('Unable to join public matchmaking.', error);
@@ -630,6 +797,7 @@ async function startPublicLobbySearch() {
         document.getElementById('onlineStatus').textContent =
             error.message || 'Could not join the public lobby.';
         updateWagerControls();
+        renderPublicLobbyPlayers(publicLobbyPlayers);
     }
 }
 
@@ -966,6 +1134,22 @@ function updateWagerControls() {
 }
 
 updateWagerControls();
+refreshPublicLobbyButton.addEventListener('click', function () {
+    if (publicLobbyRefreshTimer) {
+        window.clearTimeout(publicLobbyRefreshTimer);
+        publicLobbyRefreshTimer = null;
+    }
+    void refreshPublicLobbyPlayers();
+});
+publicLobbyList.addEventListener('click', function (event) {
+    if (!(event.target instanceof Element)) return;
+    const challengeButton = event.target.closest('button[data-match-id]');
+    if (!challengeButton || challengeButton.disabled) return;
+    void challengePublicPlayer(challengeButton.dataset.matchId);
+});
+document.getElementById('wagerInput').addEventListener('input', function () {
+    renderPublicLobbyPlayers(publicLobbyPlayers);
+});
 document.getElementById('confirmOnlineChoice').addEventListener('click', confirmPublicMove);
 
 document.getElementById('resetBtn').addEventListener('click', async function () {

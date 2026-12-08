@@ -93,14 +93,17 @@ a server-enforced 15-second cooldown.
 
 Rerun [`supabase/schema.sql`](./supabase/schema.sql) to enable public Best of 5
 matchmaking. Players may join with an account or as a guest. Public wagers are
-optional; the lobby pairs only players who chose the same amount, and deducts
-both wagers only after a match is found. Moves are hidden until both players
-confirm. The winner receives the wager pot (with the existing Money boost rules
-applied); public match state and guest wallets are managed through restricted
-database functions. If an active match has no move activity for 5 minutes, it
-is cancelled and both wagers are refunded. The timeout is processed on the next
-match-status check or public matchmaking request; no scheduled database job is
-required.
+optional; the live lobby lists players looking for a match, and you can
+challenge one directly. Challenges and random matchmaking pair only players
+who chose the same amount, and deduct both wagers only after a match is found.
+Moves are hidden until both players confirm. The winner receives the wager pot
+(with the existing Money boost rules applied); public match state and guest
+wallets are managed through restricted database functions. If an active match
+has no move activity for 5 minutes, it is cancelled and both wagers are
+refunded. The timeout is processed on the next match-status check or public
+matchmaking request; no scheduled database job is required. Searches with no
+status check for 5 minutes also expire so abandoned players stop appearing in
+the live lobby.
 
 ## Stage 7: Player profile setup
 

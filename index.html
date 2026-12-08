@@ -476,8 +476,19 @@
           Start match <span aria-hidden="true">↗</span>
         </button>
       </section>
-      <p class="public-match-hint" id="publicMatchHint" hidden>Public matches are Best of 5. You’ll be paired with someone who chose the same wager. Your balance is only charged once you’re matched.</p>
+      <p class="public-match-hint" id="publicMatchHint" hidden>Public matches are Best of 5. Challenge someone with the same wager, or search for a random opponent. Your balance is only charged once you’re matched.</p>
       <p class="online-status" id="onlineStatus" role="status" aria-live="polite" hidden></p>
+      <section class="public-lobby-browser" id="publicLobbyBrowser" aria-labelledby="publicLobbyTitle" hidden>
+        <header class="public-lobby-heading">
+          <div>
+            <p class="eyebrow">LIVE PUBLIC LOBBY</p>
+            <h3 id="publicLobbyTitle">Choose your opponent</h3>
+          </div>
+          <button class="public-lobby-refresh" id="refreshPublicLobby" type="button">Refresh list</button>
+        </header>
+        <p class="public-lobby-list-status" id="publicLobbyListStatus" role="status" aria-live="polite">Looking for players...</p>
+        <div class="public-lobby-list" id="publicLobbyList"></div>
+      </section>
 
       <section class="move-selector" id="choiceButtons" aria-labelledby="moveSelectorTitle">
         <div class="move-selector-heading">
