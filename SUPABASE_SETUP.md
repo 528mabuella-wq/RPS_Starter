@@ -76,9 +76,10 @@ cosmetics. Activate a boost from Storage to start its timer; one Luck and one
 Money boost may be active at a time.
 
 Luck boosts increase the player's round-win chance from 1/3 to 1/2 for the
-active duration. Money boosts make an authenticated Best of 5 win pay 3x the
-wager instead of 2x while active. Boosts cost 5,000–100,000 Carmichaels and
-last 30 minutes, 1, 2, 6, 8, or 24 hours.
+active duration. Money boosts make a single-player Best of 5 win pay 3x the wager instead of 2x.
+In public matches, a Money boost adds another copy of the winner's stake to the
+match payout. Boosts cost 5,000–100,000 Carmichaels and last 30 minutes, 1, 2,
+6, 8, or 24 hours.
 
 ## Carmichaels recovery flip
 
@@ -92,14 +93,15 @@ a server-enforced 15-second cooldown.
 ## Public player matches
 
 Rerun [`supabase/schema.sql`](./supabase/schema.sql) to enable public Best of 5
-matchmaking. Players may join with an account or as a guest. Public wagers are
-optional; the live lobby lists players looking for a match, and you can
-challenge one directly. Challenges and random matchmaking pair only players
-who chose the same amount, and deduct both wagers only after a match is found.
-Moves are hidden until both players confirm. The winner receives the wager pot
-(with the existing Money boost rules applied); public match state and guest
-wallets are managed through restricted database functions. If an active match
-has no move activity for 5 minutes, it is cancelled and both wagers are
+matchmaking. Players may join with an account or as a guest. Each player
+chooses their own stake (at least 11 Carmichaels); the live lobby lists each
+player's stake, and anyone can challenge them with a different amount.
+Challenges and random matchmaking can pair players with different stakes, and
+deduct each player's own stake only after a match is found. Moves are hidden
+until both players confirm. The winner receives both stakes, with any active
+Money boost adding another copy of the winner's stake. Public match state and
+guest wallets are managed through restricted database functions. If an active
+match has no move activity for 5 minutes, it is cancelled and both stakes are
 refunded. The timeout is processed on the next match-status check or public
 matchmaking request; no scheduled database job is required. Searches with no
 status check for 5 minutes also expire so abandoned players stop appearing in

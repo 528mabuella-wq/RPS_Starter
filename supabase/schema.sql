@@ -362,6 +362,7 @@ create table if not exists public.public_lobby_matches (
   status text not null default 'waiting'
     check (status in ('waiting', 'active', 'completed', 'cancelled')),
   wager integer not null check (wager between 0 and 100000000),
+  player_two_wager integer,
   player_one_id uuid not null,
   player_one_is_guest boolean not null,
   player_one_name text not null,
@@ -382,8 +383,17 @@ create table if not exists public.public_lobby_matches (
   updated_at timestamptz not null default now()
 );
 
-create index if not exists public_lobby_waiting_wager_idx
-  on public.public_lobby_matches (wager, created_at)
+alter table public.public_lobby_matches
+  add column if not exists player_two_wager integer;
+alter table public.public_lobby_matches
+  drop constraint if exists public_lobby_matches_player_two_wager_check;
+alter table public.public_lobby_matches
+  add constraint public_lobby_matches_player_two_wager_check
+  check (player_two_wager is null or player_two_wager between 11 and 100000000);
+
+drop index if exists public.public_lobby_waiting_wager_idx;
+create index if not exists public_lobby_waiting_created_idx
+  on public.public_lobby_matches (created_at desc)
   where status = 'waiting';
 
 alter table public.public_lobby_matches enable row level security;
@@ -529,7 +539,7 @@ begin
 
     if v_match.player_two_is_guest then
       update public.public_lobby_guests
-      set carmichaels = carmichaels + v_match.wager
+      set carmichaels = carmichaels + coalesce(v_match.player_two_wager, v_match.wager)
       where id = v_match.player_two_id
       returning carmichaels into v_balance;
       if not found then
@@ -537,7 +547,7 @@ begin
       end if;
     else
       update public.profiles
-      set carmichaels = carmichaels + v_match.wager
+      set carmichaels = carmichaels + coalesce(v_match.player_two_wager, v_match.wager)
       where id = v_match.player_two_id
       returning carmichaels into v_balance;
       if not found then
@@ -547,7 +557,7 @@ begin
         player_id, amount, balance_after, transaction_type, note
       )
       values (
-        v_match.player_two_id, v_match.wager, v_balance,
+        v_match.player_two_id, coalesce(v_match.player_two_wager, v_match.wager), v_balance,
         'public_match_refund', 'Public match inactivity refund'
       );
     end if;
@@ -586,8 +596,8 @@ declare
   v_active_match_id uuid;
   v_match_id uuid;
 begin
-  if p_wager is null or p_wager < 0 or p_wager > 100000000 then
-    raise exception 'Wager must be a whole number between 0 and 100000000';
+  if p_wager is null or p_wager < 11 or p_wager > 100000000 then
+    raise exception 'Wager must be a whole number between 11 and 100000000';
   end if;
 
   perform pg_advisory_xact_lock(1907331025);
@@ -610,6 +620,13 @@ begin
       updated_at = now()
   where status = 'waiting'
     and updated_at <= now() - interval '5 minutes';
+
+  update public.public_lobby_matches
+  set status = 'cancelled',
+      cancel_reason = 'below_minimum_wager',
+      updated_at = now()
+  where status = 'waiting'
+    and wager < 11;
 
   if v_is_guest then
     select carmichaels into v_balance
@@ -661,7 +678,7 @@ begin
   for v_candidate in
     select * from public.public_lobby_matches queued_match
     where queued_match.status = 'waiting'
-      and queued_match.wager = p_wager
+      and queued_match.wager >= 11
       and not (
         queued_match.player_one_id = v_player_id
         and queued_match.player_one_is_guest = v_is_guest
@@ -681,7 +698,7 @@ begin
       for update;
     end if;
 
-    if not found or v_opponent_balance < p_wager then
+    if not found or v_opponent_balance < v_candidate.wager then
       update public.public_lobby_matches
       set status = 'cancelled', cancel_reason = 'opponent_insufficient_balance',
           updated_at = now()
@@ -709,17 +726,18 @@ begin
 
       if v_candidate.player_one_is_guest then
         update public.public_lobby_guests
-        set carmichaels = carmichaels - p_wager
+        set carmichaels = carmichaels - v_candidate.wager
         where id = v_candidate.player_one_id;
       else
         update public.profiles
-        set carmichaels = carmichaels - p_wager
+        set carmichaels = carmichaels - v_candidate.wager
         where id = v_candidate.player_one_id;
         insert into public.carmichaels_transactions (
           player_id, amount, balance_after, transaction_type, note
         )
         values (
-          v_candidate.player_one_id, -p_wager, v_opponent_balance - p_wager,
+          v_candidate.player_one_id, -v_candidate.wager,
+          v_opponent_balance - v_candidate.wager,
           'public_match_wager', 'Public lobby wager'
         );
       end if;
@@ -730,6 +748,7 @@ begin
         player_two_id = v_player_id,
         player_two_is_guest = v_is_guest,
         player_two_name = v_player_name,
+        player_two_wager = p_wager,
         updated_at = now()
     where id = v_candidate.id;
 
@@ -738,6 +757,7 @@ begin
       'match_id', v_candidate.id,
       'balance', v_balance - p_wager,
       'wager', p_wager,
+      'opponent_wager', v_candidate.wager,
       'opponent_name', v_candidate.player_one_name
     );
   end loop;
@@ -776,6 +796,13 @@ declare
 begin
   update public.public_lobby_matches
   set status = 'cancelled',
+      cancel_reason = 'below_minimum_wager',
+      updated_at = now()
+  where status = 'waiting'
+    and wager < 11;
+
+  update public.public_lobby_matches
+  set status = 'cancelled',
       cancel_reason = 'search_timeout',
       updated_at = now()
   where status = 'waiting'
@@ -798,6 +825,7 @@ begin
     select id, player_one_name, wager, created_at
     from public.public_lobby_matches
     where status = 'waiting'
+      and wager >= 11
       and not (player_one_id = v_player_id and player_one_is_guest = v_is_guest)
     order by created_at desc
     limit 50
@@ -831,8 +859,8 @@ declare
   v_candidate public.public_lobby_matches%rowtype;
   v_active_match_id uuid;
 begin
-  if p_wager is null or p_wager < 0 or p_wager > 100000000 then
-    raise exception 'Wager must be a whole number between 0 and 100000000';
+  if p_wager is null or p_wager < 11 or p_wager > 100000000 then
+    raise exception 'Wager must be a whole number between 11 and 100000000';
   end if;
 
   perform pg_advisory_xact_lock(1907331025);
@@ -882,6 +910,13 @@ begin
   where status = 'waiting'
     and updated_at <= now() - interval '5 minutes';
 
+  update public.public_lobby_matches
+  set status = 'cancelled',
+      cancel_reason = 'below_minimum_wager',
+      updated_at = now()
+  where status = 'waiting'
+    and wager < 11;
+
   select * into v_candidate
   from public.public_lobby_matches
   where id = p_match_id
@@ -894,8 +929,8 @@ begin
      and v_candidate.player_one_is_guest = v_is_guest then
     raise exception 'You cannot challenge your own lobby entry';
   end if;
-  if v_candidate.wager <> p_wager then
-    raise exception 'Your wager must match the other player''s wager';
+  if v_candidate.wager < 11 then
+    raise exception 'That player''s stake is below the minimum';
   end if;
   if v_balance < p_wager then
     raise exception 'Your balance is lower than the selected wager';
@@ -912,7 +947,7 @@ begin
     where id = v_candidate.player_one_id
     for update;
   end if;
-  if not found or v_opponent_balance < p_wager then
+  if not found or v_opponent_balance < v_candidate.wager then
     update public.public_lobby_matches
     set status = 'cancelled',
         cancel_reason = 'opponent_insufficient_balance',
@@ -954,18 +989,18 @@ begin
 
     if v_candidate.player_one_is_guest then
       update public.public_lobby_guests
-      set carmichaels = carmichaels - p_wager
+      set carmichaels = carmichaels - v_candidate.wager
       where id = v_candidate.player_one_id;
     else
       update public.profiles
-      set carmichaels = carmichaels - p_wager
+      set carmichaels = carmichaels - v_candidate.wager
       where id = v_candidate.player_one_id;
       insert into public.carmichaels_transactions (
         player_id, amount, balance_after, transaction_type, note
       )
       values (
-        v_candidate.player_one_id, -p_wager,
-        v_opponent_balance - p_wager,
+        v_candidate.player_one_id, -v_candidate.wager,
+        v_opponent_balance - v_candidate.wager,
         'public_match_wager', 'Public lobby wager'
       );
     end if;
@@ -976,6 +1011,7 @@ begin
       player_two_id = v_player_id,
       player_two_is_guest = v_is_guest,
       player_two_name = v_player_name,
+      player_two_wager = p_wager,
       updated_at = now()
   where id = v_candidate.id;
 
@@ -984,6 +1020,7 @@ begin
     'match_id', v_candidate.id,
     'balance', v_balance - p_wager,
     'wager', p_wager,
+    'opponent_wager', v_candidate.wager,
     'opponent_name', v_candidate.player_one_name
   );
 end;
@@ -1051,7 +1088,14 @@ begin
     'player_id', v_player_id,
     'is_guest', v_is_guest,
     'opponent_name', case when v_is_player_one then v_match.player_two_name else v_match.player_one_name end,
-    'wager', v_match.wager,
+    'wager', case
+      when v_is_player_one then v_match.wager
+      else coalesce(v_match.player_two_wager, v_match.wager)
+    end,
+    'opponent_wager', case
+      when v_is_player_one then v_match.player_two_wager
+      else v_match.wager
+    end,
     'balance', (v_identity->>'balance')::integer,
     'your_score', case when v_is_player_one then v_match.player_one_score else v_match.player_two_score end,
     'opponent_score', case when v_is_player_one then v_match.player_two_score else v_match.player_one_score end,
@@ -1139,6 +1183,7 @@ declare
   v_player_two_score integer;
   v_winner_is_player_one boolean;
   v_multiplier integer := 2;
+  v_winner_wager integer;
   v_payout integer;
   v_winner_balance integer;
 begin
@@ -1260,7 +1305,13 @@ begin
     ) then
       v_multiplier := 3;
     end if;
-    v_payout := v_match.wager * v_multiplier;
+    v_winner_wager := case
+      when v_winner_is_player_one then v_match.wager
+      else coalesce(v_match.player_two_wager, v_match.wager)
+    end;
+    v_payout := v_match.wager +
+      coalesce(v_match.player_two_wager, v_match.wager) +
+      case when v_multiplier = 3 then v_winner_wager else 0 end;
 
     if v_winner_is_player_one then
       if v_match.player_one_is_guest then

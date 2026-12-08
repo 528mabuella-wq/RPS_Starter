@@ -12,7 +12,6 @@ const publicLobbyBrowser = document.getElementById('publicLobbyBrowser');
 const publicLobbyList = document.getElementById('publicLobbyList');
 const publicLobbyListStatus = document.getElementById('publicLobbyListStatus');
 const refreshPublicLobbyButton = document.getElementById('refreshPublicLobby');
-const returnToComputerButton = document.getElementById('returnToComputer');
 const publicLobbyEntryButton = document.getElementById('publicLobbyEntryButton');
 const nameDialog = document.getElementById('nameDialog');
 const nameInput = document.getElementById('nameInput');
@@ -120,6 +119,14 @@ function configurePlayMode(mode) {
     selectedPlayMode = mode;
     setYourTurnCue(false);
     const publicMode = mode === 'public';
+    const lobbyNavigationMark = publicLobbyEntryButton.querySelector('.public-lobby-entry-mark');
+    lobbyNavigationMark.textContent = publicMode ? 'BO5' : 'PVP';
+    publicLobbyEntryButton.querySelector('.public-lobby-entry-label').textContent =
+        publicMode ? 'Back to 3o5 lobby' : 'Join public lobbies';
+    publicLobbyEntryButton.setAttribute(
+        'aria-label',
+        publicMode ? 'Return to the Best of 5 lobby' : 'Browse public lobbies'
+    );
     publicLobbyBrowser.hidden = !publicMode;
     if (!publicMode && publicLobbyRefreshTimer) {
         window.clearTimeout(publicLobbyRefreshTimer);
@@ -132,7 +139,7 @@ function configurePlayMode(mode) {
     document.getElementById('endlessMode').disabled = publicMode;
     document.getElementById('bestOf5Mode').checked = true;
     document.getElementById('bestOf5Mode').disabled = publicMode;
-    document.getElementById('wagerInput').min = publicMode ? '0' : '1';
+    document.getElementById('wagerInput').min = publicMode ? '11' : '1';
     document.getElementById('wagerInput').max = publicMode ? '100000000' : '100000';
     document.querySelector('.score-computer .score-label').textContent =
         publicMode ? 'OPPONENT' : 'COMPUTER';
@@ -147,7 +154,7 @@ function configurePlayMode(mode) {
         ? 'PUBLIC LOBBY — FIRST TO 3 WINS'
         : 'CHOOSE ENDLESS OR FIRST TO 3 ROUND WINS';
     document.getElementById('onlineStatus').textContent = publicMode
-        ? 'Choose a wager, then find an opponent. You can play as a guest or sign in.'
+        ? 'Choose your own stake of at least 11 Carmichaels. It does not need to match your opponent’s.'
         : '';
     document.getElementById('confirmOnlineChoice').hidden = true;
     document.getElementById('confirmOnlineChoice').disabled = true;
@@ -221,6 +228,11 @@ playPublicOption.addEventListener('click', function () {
 });
 
 publicLobbyEntryButton.addEventListener('click', function () {
+    if (selectedPlayMode === 'public') {
+        void returnToComputerMode();
+        return;
+    }
+
     configurePlayMode('public');
     if (!accountIsAuthenticated && !guestNameChosen) {
         nameDialog.showModal();
@@ -392,7 +404,7 @@ function updatePublicMatchButton() {
     const searching = publicLobbyState === 'searching';
     const active = publicLobbyState === 'active';
     startButton.disabled = active || publicJoinPending || publicChallengePending;
-    returnToComputerButton.disabled = active || publicJoinPending || publicChallengePending;
+    publicLobbyEntryButton.disabled = active || publicJoinPending || publicChallengePending;
     startButton.firstChild.textContent = searching
         ? publicJoinPending ? 'Joining lobby ' : 'Cancel search '
         : active
@@ -426,23 +438,26 @@ function renderPublicLobbyPlayers(players) {
         name.textContent = player.player_name || 'Player';
         const wager = Number(player.wager);
         const details = document.createElement('span');
-        details.textContent = `Best of 5 · ${wager.toLocaleString()} Carmichaels`;
+        details.textContent = `Best of 5 · Their stake: ${wager.toLocaleString()} Carmichaels`;
         copy.append(name, details);
 
         const challengeButton = document.createElement('button');
         challengeButton.className = 'public-lobby-challenge';
         challengeButton.type = 'button';
         challengeButton.dataset.matchId = player.match_id;
-        const wagerMatches = wagerValue !== '' &&
+        const wagerIsValid = wagerValue !== '' &&
             Number.isInteger(selectedWager) &&
-            selectedWager === wager;
-        challengeButton.textContent = wagerMatches ? 'Challenge' : 'Different wager';
-        challengeButton.disabled = !wagerMatches ||
+            selectedWager >= 11 &&
+            selectedWager <= 100000000;
+        challengeButton.textContent = 'Challenge';
+        challengeButton.disabled = !wagerIsValid ||
             publicChallengePending ||
             publicJoinPending ||
             publicLobbyState === 'active';
-        if (!wagerMatches) {
-            challengeButton.title = `Set your wager to ${wager.toLocaleString()} to challenge this player.`;
+        if (!wagerIsValid) {
+            challengeButton.title = 'Choose a whole-number stake from 11 to 100,000,000.';
+        } else {
+            challengeButton.title = 'Your stake can differ from this player’s stake.';
         }
 
         row.append(copy, challengeButton);
@@ -500,9 +515,9 @@ async function challengePublicPlayer(matchId) {
     if (publicChallengePending || publicJoinPending || publicLobbyState === 'active') return;
     const wagerValue = document.getElementById('wagerInput').value.trim();
     const wager = Number(wagerValue);
-    if (wagerValue === '' || !Number.isInteger(wager) || wager < 0 || wager > 100000000) {
+    if (wagerValue === '' || !Number.isInteger(wager) || wager < 11 || wager > 100000000) {
         document.getElementById('onlineStatus').textContent =
-            'Choose a whole-number wager from 0 to 100,000,000.';
+            'Choose a whole-number stake from 11 to 100,000,000.';
         return;
     }
 
@@ -537,7 +552,7 @@ async function challengePublicPlayer(matchId) {
 
 async function returnToComputerMode() {
     if (publicLobbyState === 'active' || publicJoinPending || publicChallengePending) return;
-    returnToComputerButton.disabled = true;
+    publicLobbyEntryButton.disabled = true;
     try {
         if (publicLobbyState === 'searching' && publicLobbyMatchId) {
             await window.cancelPublicLobbyMatch(publicLobbyMatchId, publicPlayerIsGuest);
@@ -570,7 +585,8 @@ async function returnToComputerMode() {
                 error.message || 'Could not leave the public lobby. Try again.';
         }
     } finally {
-        returnToComputerButton.disabled = false;
+        publicLobbyEntryButton.disabled =
+            publicLobbyState === 'active' || publicJoinPending || publicChallengePending;
     }
 }
 
@@ -779,6 +795,8 @@ async function pollPublicMatch() {
                         ? 'The match timed out after 5 minutes without a move. Both wagers were refunded.'
                         : status.cancel_reason === 'search_timeout'
                             ? 'Your lobby search expired after 5 minutes. Search again to join the lobby.'
+                            : status.cancel_reason === 'below_minimum_wager'
+                                ? 'Public lobby stakes must be at least 11 Carmichaels. Join again with a higher stake.'
                             : 'Lobby search cancelled.';
             updateWagerControls();
             if (selectedPlayMode === 'public') {
@@ -794,7 +812,7 @@ async function pollPublicMatch() {
             updatePublicMatchButton();
             renderPublicLobbyPlayers(publicLobbyPlayers);
             document.getElementById('onlineStatus').textContent =
-                `Searching for a player who chose ${Number(status.wager).toLocaleString()} Carmichaels... No funds are deducted until you match.`;
+                `Searching public lobbies with your ${Number(status.wager).toLocaleString()}-Carmichael stake. Your balance is only charged when matched.`;
             schedulePublicMatchPoll();
             return;
         }
@@ -870,9 +888,9 @@ async function startPublicLobbySearch() {
     if (publicLobbyState === 'active') return;
     const wagerValue = document.getElementById('wagerInput').value.trim();
     const wager = Number(wagerValue);
-    if (wagerValue === '' || !Number.isInteger(wager) || wager < 0 || wager > 100000000) {
+    if (wagerValue === '' || !Number.isInteger(wager) || wager < 11 || wager > 100000000) {
         document.getElementById('onlineStatus').textContent =
-            'Choose a whole-number wager from 0 to 100,000,000.';
+            'Choose a whole-number stake from 11 to 100,000,000.';
         return;
     }
 
@@ -898,7 +916,7 @@ async function startPublicLobbySearch() {
             activatePublicMatch(match);
         } else {
             document.getElementById('onlineStatus').textContent =
-                `Searching for a player who chose ${wager.toLocaleString()} Carmichaels... No funds are deducted until you match.`;
+                `Searching public lobbies with your ${wager.toLocaleString()}-Carmichael stake. Your balance is only charged when matched.`;
             renderPublicLobbyPlayers(publicLobbyPlayers);
         }
         updateWagerControls();
@@ -1234,7 +1252,7 @@ function updateWagerControls() {
     const wagerInput = document.getElementById('wagerInput');
     const startButton = document.getElementById('startMatchButton');
     publicLobbyEntryButton.hidden =
-        publicMode || endlessSelected || matchStarted;
+        !publicMode && (endlessSelected || matchStarted);
     const modeInputs = document.querySelectorAll('input[name="gameMode"]');
     modeInputs.forEach((input) => {
         input.disabled = matchStarted || publicMode;
@@ -1246,7 +1264,7 @@ function updateWagerControls() {
     startButton.disabled = matchStarted && activeGameMode !== 'endless';
     document.getElementById('wagerLabel').textContent =
         publicMode
-            ? 'MATCH WAGER · CARMICHAELS'
+            ? 'YOUR MATCH STAKE · CARMICHAELS'
             : endlessSelected ? 'NO WAGER' : 'WAGER · CARMICHAELS';
     if (publicMode) {
         updatePublicMatchButton();
@@ -1265,9 +1283,6 @@ function updateWagerControls() {
 }
 
 updateWagerControls();
-returnToComputerButton.addEventListener('click', function () {
-    void returnToComputerMode();
-});
 refreshPublicLobbyButton.addEventListener('click', function () {
     if (publicLobbyRefreshTimer) {
         window.clearTimeout(publicLobbyRefreshTimer);

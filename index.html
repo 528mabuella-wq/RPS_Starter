@@ -265,7 +265,7 @@
       </section>
       <section class="boosts-explainer" id="boostsExplainer" hidden>
         <p><strong>Luck boost</strong> increases your chance to win a round from 1-in-3 to 1-in-2.</p>
-        <p><strong>Money boost</strong> raises a Best of 5 win payout from 2× to 3× your wager.</p>
+        <p><strong>Money boost</strong> adds your stake to a public match payout; in solo Best of 5 it raises your payout from 2× to 3×.</p>
         <small>Buy now, activate later from Storage. The timer starts when activated.</small>
       </section>
       <div id="marketplaceGrid" class="marketplace-grid" aria-live="polite"></div>
@@ -484,13 +484,8 @@
         <button class="start-match-button" id="startMatchButton" type="button">
           Start match <span aria-hidden="true">↗</span>
         </button>
-        <button class="public-lobby-entry" id="publicLobbyEntryButton" type="button">
-          <span class="public-lobby-entry-mark" aria-hidden="true">PVP</span>
-          <span>Join public lobbies</span>
-          <span aria-hidden="true">↗</span>
-        </button>
       </section>
-      <p class="public-match-hint" id="publicMatchHint" hidden>Public matches are Best of 5. Challenge someone with the same wager, or search for a random opponent. Your balance is only charged once you’re matched.</p>
+      <p class="public-match-hint" id="publicMatchHint" hidden>Public matches are Best of 5. Choose your own stake (at least 11 Carmichaels) to challenge any player or search for a random opponent. The winner takes both stakes; balances are charged only when matched.</p>
       <p class="online-status" id="onlineStatus" role="status" aria-live="polite" hidden></p>
       <section class="public-lobby-browser" id="publicLobbyBrowser" aria-labelledby="publicLobbyTitle" hidden>
         <header class="public-lobby-heading">
@@ -499,7 +494,6 @@
             <h3 id="publicLobbyTitle">Choose your opponent</h3>
           </div>
           <div class="public-lobby-actions">
-            <button class="public-lobby-return" id="returnToComputer" type="button">← Single player</button>
             <button class="public-lobby-refresh" id="refreshPublicLobby" type="button">Refresh list</button>
           </div>
         </header>
@@ -603,6 +597,12 @@
     <span class="recovery-launcher-coin" aria-hidden="true">C</span>
     <span><strong>Out of money?</strong><small>Flip for 50 Carmichaels</small></span>
     <span class="recovery-launcher-arrow" aria-hidden="true">↗</span>
+  </button>
+
+  <button class="public-lobby-entry" id="publicLobbyEntryButton" type="button">
+    <span class="public-lobby-entry-mark" aria-hidden="true">PVP</span>
+    <span class="public-lobby-entry-label">Join public lobbies</span>
+    <span aria-hidden="true">↗</span>
   </button>
 
   <script src="supabase-config.js"></script>
