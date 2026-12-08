@@ -4957,6 +4957,24 @@ body[data-equipped-banner]:not([data-equipped-banner=""]) .kill-screen-frame {
   border-bottom: 1px solid var(--line-color);
 }
 
+.cosmetic-description {
+  min-height: 42px;
+  margin: 0;
+  padding: 9px 10px 4px;
+  color: var(--muted-color);
+  font-size: 0.7rem;
+  line-height: 1.45;
+}
+
+.cosmetic-limited {
+  margin: 0;
+  padding: 0 10px 8px;
+  color: #ffd166;
+  font-size: 0.56rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+}
+
 .cosmetic-meta strong {
   color: var(--accent-color);
   font-size: 0.75rem;

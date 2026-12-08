@@ -1526,6 +1526,10 @@ create table if not exists public.marketplace_items (
   created_at timestamptz not null default now()
 );
 
+alter table public.marketplace_items
+  add column if not exists description text not null default '',
+  add column if not exists available_until timestamptz;
+
 alter table public.marketplace_items enable row level security;
 revoke all on table public.marketplace_items from anon, authenticated;
 grant select on table public.marketplace_items to anon, authenticated;
@@ -1558,25 +1562,55 @@ alter table public.profiles
   add column if not exists equipped_theme text,
   add column if not exists equipped_banner text;
 
-insert into public.marketplace_items (id, name, item_type, rarity, price, preview_color, preview_accent)
+insert into public.marketplace_items (id, name, item_type, rarity, price, preview_color, preview_accent, description)
 values
-  ('theme-neon', 'Neon Arena', 'theme', 'common', 0, '#111126', '#9c8cff'),
-  ('theme-cyber', 'Cyber Mint', 'theme', 'rare', 400, '#071a1b', '#42f5c5'),
-  ('theme-sunset', 'Sunset Heat', 'theme', 'epic', 900, '#24121f', '#ff6d9d'),
-  ('theme-gold', 'Royal Gold', 'theme', 'legendary', 1800, '#1f1a0d', '#ffd166'),
-  ('theme-ocean', 'Deep Ocean', 'theme', 'rare', 550, '#09182c', '#64b5ff'),
-  ('banner-circuit', 'Circuit', 'banner', 'common', 150, '#181c3d', '#9c8cff'),
-  ('banner-tide', 'Pink Tide', 'banner', 'rare', 500, '#281727', '#ff6d9d'),
-  ('banner-vault', 'Gold Vault', 'banner', 'epic', 1050, '#2a210c', '#ffd166'),
-  ('banner-comet', 'Comet Trail', 'banner', 'legendary', 2200, '#11152d', '#42f5c5'),
-  ('banner-grid', 'Arena Grid', 'banner', 'rare', 650, '#10182a', '#64b5ff')
+  ('theme-neon', 'Neon Arena', 'theme', 'common', 0, '#111126', '#9c8cff', 'The original after-dark arena, tuned for the spotlight.'),
+  ('theme-cyber', 'Cyber Mint', 'theme', 'rare', 400, '#071a1b', '#42f5c5', 'Cool mint circuitry with a clean, high-voltage glow.'),
+  ('theme-sunset', 'Sunset Heat', 'theme', 'epic', 900, '#24121f', '#ff6d9d', 'A last-round sunset in hot pink and ember orange.'),
+  ('theme-gold', 'Royal Gold', 'theme', 'legendary', 1800, '#1f1a0d', '#ffd166', 'A gilded arena for players who make an entrance.'),
+  ('theme-ocean', 'Deep Ocean', 'theme', 'rare', 550, '#09182c', '#64b5ff', 'Descend into a quiet, electric-blue midnight sea.'),
+  ('banner-circuit', 'Circuit', 'banner', 'common', 150, '#181c3d', '#9c8cff', 'A crisp circuit-board frame for your player card.'),
+  ('banner-tide', 'Pink Tide', 'banner', 'rare', 500, '#281727', '#ff6d9d', 'Ride a neon-pink wave into the lobby.'),
+  ('banner-vault', 'Gold Vault', 'banner', 'epic', 1050, '#2a210c', '#ffd166', 'A polished vault seal that says you came to collect.'),
+  ('banner-comet', 'Comet Trail', 'banner', 'legendary', 2200, '#11152d', '#42f5c5', 'Leave a luminous comet streak across your profile.'),
+  ('banner-grid', 'Arena Grid', 'banner', 'rare', 650, '#10182a', '#64b5ff', 'A tactical-looking grid with a cool blue edge.')
 on conflict (id) do update set
   name = excluded.name,
   item_type = excluded.item_type,
   rarity = excluded.rarity,
   price = excluded.price,
   preview_color = excluded.preview_color,
-  preview_accent = excluded.preview_accent;
+  preview_accent = excluded.preview_accent,
+  description = excluded.description;
+
+insert into public.marketplace_items (
+  id, name, item_type, rarity, price, preview_color, preview_accent, description, available_until
+)
+values
+  ('theme-voidglass', 'Voidglass Observatory', 'theme', 'epic', 1250, '#100d25', '#b69cff', 'A star-mapped chamber where every match feels cosmic.', null),
+  ('theme-arcade', 'Pixel Pit', 'theme', 'common', 275, '#21102f', '#ff67d4', 'Chunky arcade color, high-score energy, zero subtlety.', null),
+  ('theme-volcanic', 'Magma Foundry', 'theme', 'rare', 720, '#2a100b', '#ff784f', 'Forged in a lava-lit workshop beneath the arena.', null),
+  ('theme-frostline', 'Frostline', 'theme', 'rare', 680, '#0b1c2b', '#9eeaff', 'A frozen ring with a sharp glacial shimmer.', null),
+  ('theme-jungle', 'Overgrown Circuit', 'theme', 'epic', 1150, '#0d2417', '#a8ef68', 'Wild vines reclaim a long-abandoned machine room.', null),
+  ('theme-monochrome', 'Afterimage', 'theme', 'common', 325, '#17171d', '#f0efff', 'High-contrast black and white with one bright afterimage.', null),
+  ('theme-deep-space', 'Event Horizon', 'theme', 'legendary', 2450, '#080d22', '#7b7cff', 'A rare view from the far side of the known bracket.', null),
+  ('theme-candy', 'Sugar Rush', 'theme', 'rare', 590, '#29132b', '#ff90c8', 'Sweet-shop colors with a surprisingly competitive streak.', null),
+  ('banner-mothership', 'Mothership ID', 'banner', 'epic', 980, '#11102d', '#a88cff', 'Your player card has been cleared for the mothership.', null),
+  ('banner-storm', 'Storm Warning', 'banner', 'rare', 620, '#101a2b', '#8dd8ff', 'A thunderhead rolls in whenever your name appears.', null),
+  ('banner-bloom', 'Neon Bloom', 'banner', 'common', 240, '#1c1830', '#ff83bd', 'An unlikely little flower growing through the arena floor.', null),
+  ('banner-embers', 'Last Ember', 'banner', 'epic', 1120, '#29150d', '#ff9b52', 'The final spark from a match worth remembering.', null),
+  ('banner-glitch', 'Glitch Signal', 'banner', 'rare', 740, '#101d24', '#5dffe0', 'A pleasantly unstable signal from outside the bracket.', null),
+  ('banner-raincheck', 'Victory Warranty', 'banner', 'legendary', 2400, '#24200c', '#ffd166', 'Looks official. Cosmetic only: it cannot predict, guarantee, or change a match result.', now() + interval '30 days'),
+  ('banner-royal', 'Crown of Claps', 'banner', 'epic', 1300, '#27122d', '#ed8cff', 'A ceremonial crown for the crowd favorite.', null),
+  ('banner-snowday', 'Snowday Pass', 'banner', 'common', 300, '#102433', '#b1f1ff', 'A frosty player-card frame, even when the arena is on fire.', null)
+on conflict (id) do update set
+  name = excluded.name,
+  item_type = excluded.item_type,
+  rarity = excluded.rarity,
+  price = excluded.price,
+  preview_color = excluded.preview_color,
+  preview_accent = excluded.preview_accent,
+  description = excluded.description;
 
 create or replace function public.purchase_marketplace_item(p_item_id text)
 returns text
@@ -1845,6 +1879,7 @@ as $$
       ) as rotation_rank
     from public.marketplace_items item
     cross join rotation
+    where item.available_until is null or item.available_until > now()
   )
   select
     ranked.id,
@@ -1899,21 +1934,21 @@ create policy "Players can read their own boost inventory"
 
 insert into public.marketplace_items (
   id, name, item_type, rarity, price, preview_color, preview_accent,
-  boost_type, duration_seconds, boost_value
+  boost_type, duration_seconds, boost_value, description
 )
 values
-  ('boost-luck-30m', 'Lucky Spark · 30 min', 'boost', 'rare', 5000, '#092b25', '#42f5c5', 'luck', 1800, 0.5),
-  ('boost-luck-1h', 'Lucky Streak · 1 hour', 'boost', 'epic', 10000, '#10382b', '#68ffd3', 'luck', 3600, 0.5),
-  ('boost-luck-2h', 'Fortune Field · 2 hours', 'boost', 'epic', 20000, '#143426', '#9dff75', 'luck', 7200, 0.5),
-  ('boost-luck-6h', 'Lucky Aura · 6 hours', 'boost', 'legendary', 40000, '#152d20', '#d2ff74', 'luck', 21600, 0.5),
-  ('boost-luck-8h', 'Fortune Surge · 8 hours', 'boost', 'legendary', 60000, '#28300f', '#e7ff63', 'luck', 28800, 0.5),
-  ('boost-luck-24h', 'Golden Luck · 24 hours', 'boost', 'legendary', 100000, '#382b0d', '#ffd166', 'luck', 86400, 0.5),
-  ('boost-money-30m', 'Carmichaels Rush · 30 min', 'boost', 'rare', 5000, '#28200a', '#ffd166', 'money', 1800, 3),
-  ('boost-money-1h', 'Carmichaels Surge · 1 hour', 'boost', 'epic', 10000, '#33270a', '#ffcf52', 'money', 3600, 3),
-  ('boost-money-2h', 'Golden Payout · 2 hours', 'boost', 'epic', 20000, '#3a2908', '#ffe28a', 'money', 7200, 3),
-  ('boost-money-6h', 'Profit Engine · 6 hours', 'boost', 'legendary', 40000, '#3d2608', '#ffa83d', 'money', 21600, 3),
-  ('boost-money-8h', 'Fortune Vault · 8 hours', 'boost', 'legendary', 60000, '#3b1f0a', '#ff9d59', 'money', 28800, 3),
-  ('boost-money-24h', 'Carmichaels Crown · 24 hours', 'boost', 'legendary', 100000, '#39150e', '#ff7b5c', 'money', 86400, 3)
+  ('boost-luck-30m', 'Lucky Spark · 30 min', 'boost', 'rare', 5000, '#092b25', '#42f5c5', 'luck', 1800, 0.5, 'A quick burst of luck: raises your round-win chance while active.'),
+  ('boost-luck-1h', 'Lucky Streak · 1 hour', 'boost', 'epic', 10000, '#10382b', '#68ffd3', 'luck', 3600, 0.5, 'Keep the lucky feeling around for a full hour.'),
+  ('boost-luck-2h', 'Fortune Field · 2 hours', 'boost', 'epic', 20000, '#143426', '#9dff75', 'luck', 7200, 0.5, 'A broad luck field for a long session in the arena.'),
+  ('boost-luck-6h', 'Lucky Aura · 6 hours', 'boost', 'legendary', 40000, '#152d20', '#d2ff74', 'luck', 21600, 0.5, 'A day-shift companion with a legendary glow.'),
+  ('boost-luck-8h', 'Fortune Surge · 8 hours', 'boost', 'legendary', 60000, '#28300f', '#e7ff63', 'luck', 28800, 0.5, 'Stay in the zone through a marathon of matches.'),
+  ('boost-luck-24h', 'Golden Luck · 24 hours', 'boost', 'legendary', 100000, '#382b0d', '#ffd166', 'luck', 86400, 0.5, 'The all-day luck boost for the truly dedicated.'),
+  ('boost-money-30m', 'Carmichaels Rush · 30 min', 'boost', 'rare', 5000, '#28200a', '#ffd166', 'money', 1800, 3, 'A short payout boost for your next big run.'),
+  ('boost-money-1h', 'Carmichaels Surge · 1 hour', 'boost', 'epic', 10000, '#33270a', '#ffcf52', 'money', 3600, 3, 'Turn a winning Best of 5 into a bigger payout.'),
+  ('boost-money-2h', 'Golden Payout · 2 hours', 'boost', 'epic', 20000, '#3a2908', '#ffe28a', 'money', 7200, 3, 'A golden multiplier for a longer play session.'),
+  ('boost-money-6h', 'Profit Engine · 6 hours', 'boost', 'legendary', 40000, '#3d2608', '#ffa83d', 'money', 21600, 3, 'Power up match payouts through a full evening.'),
+  ('boost-money-8h', 'Fortune Vault · 8 hours', 'boost', 'legendary', 60000, '#3b1f0a', '#ff9d59', 'money', 28800, 3, 'A long-haul payout boost with vault-grade shine.'),
+  ('boost-money-24h', 'Carmichaels Crown · 24 hours', 'boost', 'legendary', 100000, '#39150e', '#ff7b5c', 'money', 86400, 3, 'A full day of boosted match payouts.')
 on conflict (id) do update set
   name = excluded.name,
   item_type = excluded.item_type,
@@ -1923,7 +1958,31 @@ on conflict (id) do update set
   preview_accent = excluded.preview_accent,
   boost_type = excluded.boost_type,
   duration_seconds = excluded.duration_seconds,
-  boost_value = excluded.boost_value;
+  boost_value = excluded.boost_value,
+  description = excluded.description;
+
+insert into public.marketplace_items (
+  id, name, item_type, rarity, price, preview_color, preview_accent,
+  boost_type, duration_seconds, boost_value, description
+)
+values
+  ('boost-luck-15m', 'Pocket Four-Leaf · 15 min', 'boost', 'common', 2200, '#12291a', '#8dff9b', 'luck', 900, 0.5, 'A little lucky charm for a quick best-of-five.'),
+  ('boost-luck-4h', 'Rabbit-Foot Relay · 4 hours', 'boost', 'rare', 29000, '#1a2a19', '#b7f36b', 'luck', 14400, 0.5, 'Pass the good vibes through a whole session.'),
+  ('boost-luck-12h', 'Lucky Meteor Shower · 12 hours', 'boost', 'legendary', 76000, '#1b1b38', '#c5a5ff', 'luck', 43200, 0.5, 'An all-night constellation of extra luck.'),
+  ('boost-money-20m', 'Pocket Payday · 20 min', 'boost', 'common', 2500, '#2b210b', '#ffe58c', 'money', 1200, 3, 'A small, quick boost to match winnings.'),
+  ('boost-money-90m', 'Overtime Dividend · 90 min', 'boost', 'rare', 14500, '#301c0e', '#ffae62', 'money', 5400, 3, 'Make overtime count with boosted match payouts.'),
+  ('boost-money-4h', 'Jackpot Parade · 4 hours', 'boost', 'epic', 32000, '#31102c', '#ff7dcc', 'money', 14400, 3, 'A bright, celebratory payout boost for a long session.')
+on conflict (id) do update set
+  name = excluded.name,
+  item_type = excluded.item_type,
+  rarity = excluded.rarity,
+  price = excluded.price,
+  preview_color = excluded.preview_color,
+  preview_accent = excluded.preview_accent,
+  boost_type = excluded.boost_type,
+  duration_seconds = excluded.duration_seconds,
+  boost_value = excluded.boost_value,
+  description = excluded.description;
 
 create or replace function public.purchase_marketplace_item(p_item_id text)
 returns text
@@ -1946,6 +2005,9 @@ begin
 
   if not found then
     raise exception 'Marketplace item not found';
+  end if;
+  if v_item.available_until is not null and v_item.available_until <= now() then
+    raise exception 'This limited-time item is no longer available';
   end if;
 
   if v_item.item_type <> 'boost' and exists (

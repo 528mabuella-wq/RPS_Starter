@@ -57,9 +57,10 @@ Rerun [`supabase/schema.sql`](./supabase/schema.sql) for the Stage 5 migration.
 It creates the public cosmetics catalog, private player inventories, equipped
 theme/banner columns, and secure purchase/equip/unequip RPC functions.
 
-The catalog includes 10 seeded cosmetics. Purchases deduct Carmichaels only
-once, inventory ownership is player-specific, and equip actions reject items
-that are not owned.
+The catalog includes a broad mix of 26 themes and player banners, with distinct
+descriptions, prices, and rarity tiers. Purchases deduct Carmichaels only once,
+inventory ownership is player-specific, and equip actions reject items that
+are not owned.
 
 ## Stage 6: Rotating shop setup
 
@@ -78,8 +79,14 @@ Money boost may be active at a time.
 Luck boosts increase the player's round-win chance from 1/3 to 1/2 for the
 active duration. Money boosts make a single-player Best of 5 win pay 3x the wager instead of 2x.
 In public matches, a Money boost adds another copy of the winner's stake to the
-match payout. Boosts cost 5,000–100,000 Carmichaels and last 30 minutes, 1, 2,
-6, 8, or 24 hours.
+match payout. Boosts include quick-session, overtime, and marathon options,
+with distinct prices, rarities, and durations from 15 minutes to 24 hours.
+
+The catalog also includes a limited-time Victory Warranty banner. It appears
+for 30 days from the first schema run that adds it; rerunning the schema does
+not extend its availability. The item is explicitly cosmetic-only and cannot
+predict or change match outcomes. Expired limited items are removed from the
+shop and cannot be purchased.
 
 ## Carmichaels recovery flip
 

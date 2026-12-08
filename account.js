@@ -500,7 +500,7 @@ async function loadMarketplace(user) {
     const [{ data: items, error: itemError }, inventoryResult, rotationResult] = await Promise.all([
         supabaseClient
             .from('marketplace_items')
-            .select('id, name, item_type, rarity, price, preview_color, preview_accent, boost_type, duration_seconds, boost_value')
+            .select('id, name, item_type, rarity, price, preview_color, preview_accent, boost_type, duration_seconds, boost_value, description, available_until')
             .order('price', { ascending: true }),
         user
             ? supabaseClient
@@ -527,7 +527,9 @@ async function loadMarketplace(user) {
         startShopCountdown(rotatingItems[0]?.refreshes_at);
     }
 
-    marketplaceItems = items || [];
+    marketplaceItems = (items || []).filter((item) =>
+        !item.available_until || new Date(item.available_until).getTime() > Date.now()
+    );
     ownedItemIds = new Set((inventoryResult.data || []).map((entry) => entry.item_id));
     renderMarketplace();
 }
@@ -540,9 +542,13 @@ function renderMarketplace() {
         visibleItems = visibleItems.filter((item) => item.rarity === marketplaceRarity);
     }
     if (marketplaceSearchTerm) {
-        visibleItems = visibleItems.filter((item) =>
-            item.name.toLowerCase().includes(marketplaceSearchTerm)
-        );
+        visibleItems = visibleItems.filter((item) => {
+            const description = item.description ||
+                marketplaceItems.find((entry) => entry.id === item.id)?.description ||
+                '';
+            return item.name.toLowerCase().includes(marketplaceSearchTerm) ||
+                description.toLowerCase().includes(marketplaceSearchTerm);
+        });
     }
     featuredBanner.hidden = marketplaceCategory !== 'featured';
     boostsExplainer.hidden = marketplaceCategory !== 'boost';
@@ -556,6 +562,9 @@ function renderMarketplace() {
     }
 
     visibleItems.forEach((item) => {
+        const catalogItem = marketplaceItems.find((entry) => entry.id === item.id);
+        const description = item.description || catalogItem?.description || '';
+        const availableUntil = item.available_until || catalogItem?.available_until;
         const owned = ownedItemIds.has(item.id);
         const equipped = item.item_type === 'theme'
             ? equippedTheme === item.id
@@ -568,6 +577,8 @@ function renderMarketplace() {
             `<span class="rarity-badge">${escapeHtml(item.rarity)}</span></div>` +
             `<div class="cosmetic-preview-name"><strong>${escapeHtml(item.name)}</strong>` +
             `<span>${equipped ? 'CURRENTLY EQUIPPED' : owned ? 'IN YOUR INVENTORY' : 'AVAILABLE NOW'}</span></div></div>` +
+            `<p class="cosmetic-description">${escapeHtml(description)}</p>` +
+            `${availableUntil ? `<p class="cosmetic-limited">LIMITED DROP · ENDS ${escapeHtml(new Date(availableUntil).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }))}</p>` : ''}` +
             `<div class="cosmetic-meta"><strong>${owned ? 'OWNED' : `${formatCarmichaels(item.price)} C`}</strong>` +
             `<span>${item.item_type === 'boost' ? `${formatDuration(item.duration_seconds)} · ${item.boost_type.toUpperCase()}` : owned ? 'COSMETIC' : 'CARMICHAELS'}</span></div>` +
             `<button type="button" class="cosmetic-action" data-item-id="${escapeHtml(item.id)}">` +
