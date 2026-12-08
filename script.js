@@ -3,11 +3,22 @@ let playerName = "";
 const nameDialog = document.getElementById('nameDialog');
 const nameInput = document.getElementById('nameInput');
 const nameForm = document.getElementById('nameForm');
+const settingsDialog = document.getElementById('settingsDialog');
+const settingsForm = document.getElementById('settingsForm');
+const settingsNameInput = document.getElementById('settingsNameInput');
+const customArtworkOption = document.getElementById('customArtwork');
+const classicArtworkOption = document.getElementById('classicArtwork');
+const battleAnimationsOption = document.getElementById('battleAnimations');
+let artworkStyle = 'custom';
+let battleAnimations = true;
 
 function setPlayerName(value) {
     playerName = value.trim() || "Player";
     document.getElementById('greeting').textContent = "Welcome, " + playerName + "!";
     document.getElementById('playerLabel').textContent = playerName;
+    if (currentPlayerChoice) {
+        playerImage.alt = `${currentPlayerChoice} chosen by ${playerName}`;
+    }
     document.body.classList.add('page-ready');
 }
 
@@ -31,10 +42,41 @@ nameDialog.addEventListener('close', function () {
 nameDialog.showModal();
 nameInput.focus();
 
+document.getElementById('settingsButton').addEventListener('click', function () {
+    settingsNameInput.value = playerName;
+    customArtworkOption.checked = artworkStyle === 'custom';
+    classicArtworkOption.checked = artworkStyle === 'classic';
+    battleAnimationsOption.checked = battleAnimations;
+    settingsDialog.showModal();
+    settingsNameInput.focus();
+});
+
+document.getElementById('settingsClose').addEventListener('click', function () {
+    settingsDialog.close();
+});
+
+document.getElementById('settingsCancel').addEventListener('click', function () {
+    settingsDialog.close();
+});
+
+settingsForm.addEventListener('submit', function (event) {
+    event.preventDefault();
+    setPlayerName(settingsNameInput.value);
+    artworkStyle = classicArtworkOption.checked ? 'classic' : 'custom';
+    battleAnimations = battleAnimationsOption.checked;
+    if (currentPlayerChoice && currentComputerChoice) {
+        playerImage.src = choiceImages[artworkStyle][currentPlayerChoice];
+        computerImage.src = choiceImages[artworkStyle][currentComputerChoice];
+    }
+    settingsDialog.close();
+});
+
 // Track the series score, input lock, and moves that beat each other.
     let playerWins = 0;
     let computerWins = 0;
     let roundInProgress = false;
+    let currentPlayerChoice = null;
+    let currentComputerChoice = null;
     const winningChoices = {
         rock: 'scissors',
         paper: 'rock',
@@ -43,9 +85,16 @@ nameInput.focus();
 
 // Reuse the existing move art and cache elements that the game updates.
 const choiceImages = {
-    rock: "images/Gemini_Generated_Image_wbept5wbept5wbep.png",
-    paper: "images/Gemini_Generated_Image_wtbf64wtbf64wtbf.png",
-    scissors: "images/Gemini_Generated_Image_dn6c1vdn6c1vdn6c.png"
+    custom: {
+        rock: "images/Gemini_Generated_Image_wbept5wbept5wbep.png",
+        paper: "images/Gemini_Generated_Image_wtbf64wtbf64wtbf.png",
+        scissors: "images/Gemini_Generated_Image_dn6c1vdn6c1vdn6c.png"
+    },
+    classic: {
+        rock: "images/rock.svg",
+        paper: "images/paper.svg",
+        scissors: "images/scissors.svg"
+    }
 };
 const playerImage = document.getElementById('playerImg');
 const computerImage = document.getElementById('computerImg');
@@ -96,12 +145,17 @@ async function playRound(playerChoice){
         return;
     }
 
+    const animateBattle = battleAnimations &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     roundInProgress = true;
     choiceButtons.forEach(button => button.disabled = true);
     clearBattleAnimation();
     battleStage.setAttribute('aria-busy', 'true');
-    document.body.classList.add('battle-active');
-    document.getElementById('roundResult').textContent = 'The clash begins...';
+    if (animateBattle) {
+        document.body.classList.add('battle-active');
+    }
+    document.getElementById('roundResult').textContent =
+        animateBattle ? 'The clash begins...' : 'Choosing moves...';
 
     console.log("Player has picked: " + playerChoice)
 
@@ -122,9 +176,11 @@ console.log("Computers choice: " + computerChoice)
 
 
     // Show both choices and wait until their image files are decoded.
-    playerImage.src = choiceImages[playerChoice];
+    playerImage.src = choiceImages[artworkStyle][playerChoice];
+    currentPlayerChoice = playerChoice;
     playerImage.alt = `${playerChoice} chosen by ${playerName}`;
-    computerImage.src = choiceImages[computerChoice];
+    computerImage.src = choiceImages[artworkStyle][computerChoice];
+    currentComputerChoice = computerChoice;
     computerImage.alt = `${computerChoice} chosen by the computer`;
 
     try {
@@ -162,14 +218,16 @@ console.log("Computers choice: " + computerChoice)
         outcome = 'computer-win';
     }
 
-    // Apply the class change now so a repeated outcome restarts its animation.
-    void battleStage.offsetWidth;
-    battleStage.classList.add(`is-${outcome}`);
-    await new Promise(resolve => window.setTimeout(resolve, 420));
-    document.body.classList.add('battle-flash');
-    battleStage.classList.add('battle-impact');
-    createSparks();
-    await new Promise(resolve => window.setTimeout(resolve, 830));
+    if (animateBattle) {
+        // Apply the class change now so a repeated outcome restarts its animation.
+        void battleStage.offsetWidth;
+        battleStage.classList.add(`is-${outcome}`);
+        await new Promise(resolve => window.setTimeout(resolve, 420));
+        document.body.classList.add('battle-flash');
+        battleStage.classList.add('battle-impact');
+        createSparks();
+        await new Promise(resolve => window.setTimeout(resolve, 830));
+    }
 
     // Award at most one point after the animation; ties leave scores unchanged.
     if (outcome === 'player-win') {
@@ -212,6 +270,8 @@ document.getElementById('resetBtn').addEventListener('click', function () {
     playerImage.alt = "Player choice";
     computerImage.src = "images/mystery.svg";
     computerImage.alt = "Computer choice";
+    currentPlayerChoice = null;
+    currentComputerChoice = null;
     clearBattleAnimation();
     document.getElementById('winBanner').classList.add('d-none');
     document.getElementById('choiceButtons').classList.remove('d-none');

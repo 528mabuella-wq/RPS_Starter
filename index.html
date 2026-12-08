@@ -40,6 +40,53 @@
     </form>
   </dialog>
 
+  <dialog class="settings-dialog" id="settingsDialog" aria-labelledby="settingsDialogTitle">
+    <form class="settings-form" id="settingsForm" method="dialog">
+      <div class="settings-form-heading">
+        <div>
+          <p class="eyebrow">PERSONALIZE YOUR GAME</p>
+          <h2 id="settingsDialogTitle">Settings</h2>
+        </div>
+        <button class="settings-close" id="settingsClose" type="button" aria-label="Close settings">×</button>
+      </div>
+
+      <label class="settings-field" for="settingsNameInput">
+        <span>PLAYER NAME</span>
+        <input id="settingsNameInput" type="text" maxlength="28" autocomplete="nickname">
+      </label>
+
+      <fieldset class="artwork-settings">
+        <legend>MOVE ARTWORK</legend>
+        <div class="artwork-options">
+          <label class="art-option">
+            <input id="customArtwork" type="radio" name="artworkStyle" value="custom">
+            <span class="art-option-body">
+              <span class="art-preview"><img src="images/Gemini_Generated_Image_wbept5wbept5wbep.png" alt=""></span>
+              <span class="art-option-copy"><strong>Custom art</strong><small>Original character artwork</small></span>
+            </span>
+          </label>
+          <label class="art-option">
+            <input id="classicArtwork" type="radio" name="artworkStyle" value="classic">
+            <span class="art-option-body">
+              <span class="art-preview"><img src="images/rock.svg" alt=""></span>
+              <span class="art-option-copy"><strong>Classic icons</strong><small>Simple illustrated moves</small></span>
+            </span>
+          </label>
+        </div>
+      </fieldset>
+
+      <label class="settings-toggle" for="battleAnimations">
+        <span><strong>Battle animations</strong><small>Show the full-screen clash effects</small></span>
+        <input id="battleAnimations" type="checkbox">
+      </label>
+
+      <div class="settings-actions">
+        <button class="settings-cancel" id="settingsCancel" type="button">Cancel</button>
+        <button class="btn settings-save" type="submit">Save settings</button>
+      </div>
+    </form>
+  </dialog>
+
   <div class="arcade-layout">
     <aside class="command-panel">
       <nav class="navbar site-nav">
@@ -96,7 +143,14 @@
           <p class="eyebrow"><span class="eyebrow-line"></span> MATCH IN PROGRESS</p>
           <h2 class="arena-title">The arena is yours.</h2>
         </div>
-        <div class="arena-stamp"><span>FORMAT</span><strong>BO3</strong></div>
+        <div class="arena-header-actions">
+          <button class="settings-trigger" id="settingsButton" type="button" aria-label="Open settings" aria-haspopup="dialog" aria-controls="settingsDialog" title="Settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M19.4 13a7.8 7.8 0 0 0 0-2l2-1.5-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3h-4l-.4 3.1a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.5a7.8 7.8 0 0 0 0 2l-2 1.5 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1L11 21h4l.4-3.1a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4-2.1-1.5ZM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" transform="translate(-1 -1)" />
+            </svg>
+          </button>
+          <div class="arena-stamp"><span>FORMAT</span><strong>BO3</strong></div>
+        </div>
       </header>
 
       <section class="row align-items-center text-center g-3 battle-stage" id="battleStage" aria-label="Current round">
