@@ -875,6 +875,122 @@ body.battle-active {
   line-height: 1.1;
 }
 
+.match-controls {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) 150px 145px;
+  align-items: end;
+  gap: 10px;
+  margin: 0 0 2px;
+  padding: 11px;
+  border: 1px solid var(--line-color);
+  border-radius: 12px;
+  background: rgba(22, 23, 48, 0.72);
+}
+
+.mode-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.mode-picker legend,
+.wager-field > span {
+  grid-column: 1 / -1;
+  margin-bottom: 6px;
+  color: var(--muted-color);
+  font-size: 0.52rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+}
+
+.mode-picker label {
+  margin: 0;
+  cursor: pointer;
+}
+
+.mode-picker input {
+  position: absolute;
+  opacity: 0;
+}
+
+.mode-picker label span {
+  display: grid;
+  min-height: 38px;
+  place-items: center;
+  border: 1px solid var(--line-color);
+  border-radius: 8px;
+  color: #bfc0db;
+  font-size: 0.72rem;
+  font-weight: 800;
+  transition: border-color 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.mode-picker input:checked + span {
+  border-color: rgba(66, 245, 197, 0.48);
+  background: rgba(66, 245, 197, 0.08);
+  color: var(--accent-color);
+}
+
+.mode-picker input:focus-visible + span,
+.wager-field input:focus-visible,
+.start-match-button:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 3px;
+}
+
+.wager-field {
+  display: grid;
+  margin: 0;
+}
+
+.wager-field > div {
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border: 1px solid var(--line-color);
+  border-radius: 8px;
+  background: rgba(8, 9, 25, 0.4);
+}
+
+.wager-field .wallet-gem {
+  width: 24px;
+  height: 24px;
+  font-size: 0.62rem;
+}
+
+.wager-field input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-color);
+  font: inherit;
+  font-weight: 900;
+}
+
+.start-match-button {
+  min-height: 38px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent-color);
+  color: #111126;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 900;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.start-match-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(66, 245, 197, 0.14);
+}
+
 .wallet-gem {
   display: grid;
   width: 28px;
@@ -2009,6 +2125,19 @@ body.battle-active .battle-sparks {
 }
 
 @media (max-width: 575.98px) {
+  .match-controls {
+    grid-template-columns: 1fr 112px;
+  }
+
+  .mode-picker {
+    grid-column: 1 / -1;
+  }
+
+  .wager-field,
+  .start-match-button {
+    min-width: 0;
+  }
+
   .wallet-pill {
     min-width: 82px;
     min-height: 38px;

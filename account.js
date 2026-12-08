@@ -315,6 +315,61 @@ window.refreshCarmichaels = async function () {
     return currentBalance;
 };
 
+window.startWageredMatch = async function (matchId, mode, wager) {
+    if (!currentUser) {
+        throw new Error('Sign in before starting a wagered match.');
+    }
+    const numericWager = Number(wager);
+    if (!Number.isInteger(numericWager) || numericWager < 1 || numericWager > 100000) {
+        throw new Error('Wager must be a whole number from 1 to 100000.');
+    }
+    const { data, error } = await supabaseClient.rpc(
+        'start_wagered_match',
+        { p_match_id: matchId, p_mode: mode, p_wager: numericWager }
+    );
+    if (error) {
+        throw error;
+    }
+    currentBalance = data;
+    accountBalance.textContent = formatCarmichaels(currentBalance);
+    await loadTransactions(currentUser);
+    window.dispatchEvent(new CustomEvent('account:profile', {
+        detail: {
+            authenticated: true,
+            displayName: currentDisplayName,
+            carmichaels: currentBalance
+        }
+    }));
+    return currentBalance;
+};
+
+window.settleWageredMatch = async function (matchId, result) {
+    if (!currentUser) {
+        throw new Error('Sign in before settling a wagered match.');
+    }
+    if (!['win', 'loss', 'tie'].includes(result)) {
+        throw new Error('Invalid match result.');
+    }
+    const { data, error } = await supabaseClient.rpc(
+        'settle_wagered_match',
+        { p_match_id: matchId, p_result: result }
+    );
+    if (error) {
+        throw error;
+    }
+    currentBalance = data;
+    accountBalance.textContent = formatCarmichaels(currentBalance);
+    await loadTransactions(currentUser);
+    window.dispatchEvent(new CustomEvent('account:profile', {
+        detail: {
+            authenticated: true,
+            displayName: currentDisplayName,
+            carmichaels: currentBalance
+        }
+    }));
+    return currentBalance;
+};
+
 const config = window.NEON_ARENA_SUPABASE;
 if (!config?.url || !config.publishableKey) {
     setMessage('Account sign-in is not connected yet. Follow SUPABASE_SETUP.md to configure it.', 'error');

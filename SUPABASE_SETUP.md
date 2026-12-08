@@ -40,6 +40,17 @@ same starting balance when the migration adds the new column. Transaction rows
 are readable only by their own player. Direct profile balance updates and
 anonymous/public RPC calls are blocked.
 
+## Stage 4: Match wagering setup
+
+Rerun [`supabase/schema.sql`](./supabase/schema.sql) for the Stage 4 migration.
+It creates private match records and secure `start_wagered_match` and
+`settle_wagered_match` RPC functions.
+
+Starting a wager deducts the wager once. A win returns 2x the wager, a tie
+refunds the wager, and a loss keeps no payout. Match mode and result settlement
+require an authenticated player, and repeated settlement of the same match ID
+is rejected.
+
 ## Run and verify locally
 
 Serve the project over HTTP (ES modules do not work when opening the HTML file

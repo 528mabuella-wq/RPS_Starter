@@ -75,7 +75,7 @@
           </div>
           <div class="series-note">
             <span class="series-note-icon">2</span>
-            <span><strong>Best of 3</strong> — first player to win 2 rounds takes the series.</span>
+            <span><strong>Best of 5</strong> — first player to win 3 rounds takes the series.</span>
           </div>
         </section>
       </main>
@@ -105,7 +105,7 @@
         <button class="btn name-submit" type="submit">Enter the arena <span aria-hidden="true">↗</span></button>
         <button class="name-skip" id="nameSkip" type="button">Continue as Player</button>
       </div>
-      <p class="name-dialog-footnote">PRESS ENTER TO START <span>·</span> BEST OF 3</p>
+      <p class="name-dialog-footnote">PRESS ENTER TO START <span>·</span> BEST OF 5</p>
     </form>
   </dialog>
 
@@ -226,7 +226,7 @@
             <span class="brand-mark" aria-hidden="true">R</span>
             <span>NEON<span class="brand-accent">/</span>ARENA</span>
           </a>
-          <span class="nav-tag"><span class="status-dot"></span> BEST OF 3</span>
+          <span class="nav-tag"><span class="status-dot"></span> MATCH MODES</span>
         </div>
       </nav>
 
@@ -259,7 +259,7 @@
 
       <div class="rail-note">
         <span class="series-note-icon">01</span>
-        <span>FIRST TO 2 ROUND WINS TAKES THE SERIES</span>
+        <span>CHOOSE ENDLESS OR FIRST TO 3 ROUND WINS</span>
       </div>
 
       <footer class="site-footer">
@@ -290,9 +290,33 @@
               <path d="M19.4 13a7.8 7.8 0 0 0 0-2l2-1.5-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3h-4l-.4 3.1a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.5a7.8 7.8 0 0 0 0 2l-2 1.5 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1L11 21h4l.4-3.1a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4-2.1-1.5ZM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" transform="translate(-1 -1)" />
             </svg>
           </button>
-          <div class="arena-stamp"><span>FORMAT</span><strong>BO3</strong></div>
+          <div class="arena-stamp"><span>FORMAT</span><strong>BO5</strong></div>
         </div>
       </header>
+
+      <section class="match-controls" aria-label="Game mode and wager">
+        <fieldset class="mode-picker">
+          <legend>GAME MODE</legend>
+          <label>
+            <input id="endlessMode" type="radio" name="gameMode" value="endless">
+            <span>Endless</span>
+          </label>
+          <label>
+            <input id="bestOf5Mode" type="radio" name="gameMode" value="best-of-5" checked>
+            <span>Best of 5</span>
+          </label>
+        </fieldset>
+        <label class="wager-field" for="wagerInput">
+          <span>WAGER</span>
+          <div>
+            <span class="wallet-gem" aria-hidden="true">C</span>
+            <input id="wagerInput" type="number" min="1" max="100000" step="1" value="50" inputmode="numeric">
+          </div>
+        </label>
+        <button class="start-match-button" id="startMatchButton" type="button">
+          Start match <span aria-hidden="true">↗</span>
+        </button>
+      </section>
 
       <section class="move-selector" id="choiceButtons" aria-labelledby="moveSelectorTitle">
         <div class="move-selector-heading">

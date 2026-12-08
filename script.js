@@ -131,6 +131,10 @@ settingsForm.addEventListener('submit', async function (event) {
     let roundInProgress = false;
     let currentPlayerChoice = null;
     let currentComputerChoice = null;
+    let activeGameMode = 'best-of-5';
+    let activeMatchId = null;
+    let activeWager = 0;
+    let matchStarted = false;
     const winningChoices = {
         rock: 'scissors',
         paper: 'rock',
@@ -195,7 +199,10 @@ function createSparks() {
 // Resolve a round only after its battle animation has finished.
 async function playRound(playerChoice){
     // Ignore repeated input during a battle or after the series is decided.
-    if (roundInProgress || playerWins === 2 || computerWins === 2) {
+    const winTarget = activeGameMode === 'best-of-5' ? 3 : Infinity;
+    if (roundInProgress ||
+        (activeGameMode === 'best-of-5' &&
+        (playerWins >= winTarget || computerWins >= winTarget))) {
         return;
     }
 
@@ -302,19 +309,105 @@ console.log("Computers choice: " + computerChoice)
     roundInProgress = false;
     choiceButtons.forEach(button => button.disabled = false);
 
-    // Show the series banner as soon as either side reaches two wins.
-    if (playerWins === 2 || computerWins === 2) {
-        const winner = playerWins === 2 ? playerName : "Computer";
+    const seriesFinished = activeGameMode === 'best-of-5' &&
+        (playerWins === winTarget || computerWins === winTarget);
+
+    // Show the series banner when the Best of 5 target is reached.
+    if (seriesFinished) {
+        const winner = playerWins === winTarget ? playerName : "Computer";
         document.getElementById('winMessage').textContent =
             winner + " wins the series " + playerWins + "-" + computerWins + "!";
         document.getElementById('winBanner').classList.remove('d-none');
         document.getElementById('choiceButtons').classList.add('d-none');
+        settleActiveMatch(playerWins === winTarget ? 'win' : 'loss');
     }
 
 }
 
-document.getElementById('resetBtn').addEventListener('click', function () {
-    // Restore the opening state so a new best-of-three series can begin.
+async function settleActiveMatch(result) {
+    if (!matchStarted || !activeMatchId) {
+        return;
+    }
+    try {
+        await window.settleWageredMatch(activeMatchId, result);
+    } catch (error) {
+        console.error('Unable to settle the wagered match.', error);
+        document.getElementById('roundResult').textContent =
+            'Match result could not be saved. Open your account and try again.';
+    }
+    matchStarted = false;
+    activeMatchId = null;
+    activeWager = 0;
+}
+
+document.getElementById('startMatchButton').addEventListener('click', async function () {
+    if (!accountIsAuthenticated) {
+        document.getElementById('accountDialog').showModal();
+        document.getElementById('accountMessage').textContent =
+            'Sign in before starting a wagered match.';
+        return;
+    }
+
+    const mode = document.getElementById('endlessMode').checked
+        ? 'endless'
+        : 'best-of-5';
+    const wager = Number(document.getElementById('wagerInput').value);
+    if (!Number.isInteger(wager) || wager < 1) {
+        document.getElementById('roundResult').textContent =
+            'Enter a valid whole-number wager.';
+        return;
+    }
+
+    const button = document.getElementById('startMatchButton');
+    button.disabled = true;
+    try {
+        activeMatchId = crypto.randomUUID();
+        await window.startWageredMatch(activeMatchId, mode, wager);
+        activeGameMode = mode;
+        activeWager = wager;
+        matchStarted = true;
+        playerWins = 0;
+        computerWins = 0;
+        document.getElementById('playerScore').textContent = '0';
+        document.getElementById('computerScore').textContent = '0';
+        document.getElementById('winBanner').classList.add('d-none');
+        document.getElementById('choiceButtons').classList.remove('d-none');
+        document.querySelector('.arena-stamp strong').textContent =
+            mode === 'endless' ? '∞' : 'BO5';
+        document.querySelector('.rail-note span:last-child').textContent =
+            mode === 'endless'
+                ? 'ENDLESS MODE — PLAY AS MANY ROUNDS AS YOU WANT'
+                : 'FIRST TO 3 ROUND WINS TAKES THE SERIES';
+        document.getElementById('roundResult').textContent =
+            `Match started. Wager: ${wager.toLocaleString()} Carmichaels.`;
+    } catch (error) {
+        console.error('Unable to start wagered match.', error);
+        document.getElementById('roundResult').textContent =
+            error.message || 'Unable to start the wagered match.';
+        activeMatchId = null;
+    } finally {
+        button.disabled = false;
+    }
+});
+
+document.getElementById('endlessMode').addEventListener('change', function () {
+    if (!matchStarted) {
+        document.querySelector('.arena-stamp strong').textContent = '∞';
+    }
+});
+
+document.getElementById('bestOf5Mode').addEventListener('change', function () {
+    if (!matchStarted) {
+        document.querySelector('.arena-stamp strong').textContent = 'BO5';
+    }
+});
+
+document.getElementById('resetBtn').addEventListener('click', async function () {
+    if (activeGameMode === 'endless' && matchStarted) {
+        await settleActiveMatch('tie');
+    }
+
+    // Restore the opening state so a new match can begin.
     playerWins = 0;
     computerWins = 0;
     document.getElementById('playerScore').textContent = playerWins;

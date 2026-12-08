@@ -155,6 +155,198 @@ from public, anon;
 grant execute on function public.apply_carmichaels_transaction(integer, text, text)
 to authenticated;
 
+create table if not exists public.matches (
+  id uuid primary key,
+  player_id uuid not null references auth.users (id) on delete cascade,
+  mode text not null check (mode in ('endless', 'best-of-5')),
+  wager integer not null check (wager > 0),
+  result text check (result in ('win', 'loss', 'tie')),
+  settled boolean not null default false,
+  created_at timestamptz not null default now(),
+  settled_at timestamptz
+);
+
+alter table public.matches enable row level security;
+
+revoke all on table public.matches from anon, authenticated;
+grant select on table public.matches to authenticated;
+
+drop policy if exists "Players can read their own matches" on public.matches;
+create policy "Players can read their own matches"
+  on public.matches
+  for select
+  to authenticated
+  using ((select auth.uid()) = player_id);
+
+create or replace function public.start_wagered_match(
+  p_match_id uuid,
+  p_mode text,
+  p_wager integer
+)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_player_id uuid := auth.uid();
+  v_balance integer;
+begin
+  if v_player_id is null then
+    raise exception 'You must be signed in';
+  end if;
+  if p_match_id is null then
+    raise exception 'A match identifier is required';
+  end if;
+  if p_mode not in ('endless', 'best-of-5') then
+    raise exception 'Invalid game mode';
+  end if;
+  if p_wager is null or p_wager < 1 or p_wager > 100000 then
+    raise exception 'Wager must be between 1 and 100000';
+  end if;
+
+  if exists (select 1 from public.matches where id = p_match_id) then
+    raise exception 'This match identifier has already been used';
+  end if;
+
+  select carmichaels
+  into v_balance
+  from public.profiles
+  where id = v_player_id
+  for update;
+
+  if not found then
+    raise exception 'Player profile not found';
+  end if;
+  if v_balance < p_wager then
+    raise exception 'Insufficient Carmichaels';
+  end if;
+
+  update public.profiles
+  set carmichaels = v_balance - p_wager
+  where id = v_player_id;
+
+  insert into public.matches (id, player_id, mode, wager)
+  values (p_match_id, v_player_id, p_mode, p_wager);
+
+  insert into public.carmichaels_transactions (
+    player_id, amount, balance_after, transaction_type, note
+  )
+  values (
+    v_player_id,
+    -p_wager,
+    v_balance - p_wager,
+    'match_wager',
+    left(p_mode || ' match started', 160)
+  );
+
+  return v_balance - p_wager;
+end;
+$$;
+
+revoke all on function public.start_wagered_match(uuid, text, integer)
+from public, anon;
+grant execute on function public.start_wagered_match(uuid, text, integer)
+to authenticated;
+
+create or replace function public.settle_wagered_match(
+  p_match_id uuid,
+  p_result text
+)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_player_id uuid := auth.uid();
+  v_match public.matches%rowtype;
+  v_payout integer := 0;
+  v_balance integer;
+begin
+  if v_player_id is null then
+    raise exception 'You must be signed in';
+  end if;
+  if p_result not in ('win', 'loss', 'tie') then
+    raise exception 'Invalid match result';
+  end if;
+
+  select *
+  into v_match
+  from public.matches
+  where id = p_match_id
+  for update;
+
+  if not found then
+    raise exception 'Match not found';
+  end if;
+  if v_match.player_id != v_player_id then
+    raise exception 'This match belongs to another player';
+  end if;
+  if v_match.settled then
+    raise exception 'This match has already been settled';
+  end if;
+
+  if p_result = 'win' then
+    v_payout := v_match.wager * 2;
+  elsif p_result = 'tie' then
+    v_payout := v_match.wager;
+  end if;
+
+  select carmichaels
+  into v_balance
+  from public.profiles
+  where id = v_player_id
+  for update;
+
+  v_balance := v_balance + v_payout;
+
+  update public.profiles
+  set carmichaels = v_balance
+  where id = v_player_id;
+
+  update public.matches
+  set result = p_result,
+      settled = true,
+      settled_at = now()
+  where id = p_match_id;
+
+  if v_payout > 0 then
+    insert into public.carmichaels_transactions (
+      player_id, amount, balance_after, transaction_type, note
+    )
+    values (
+      v_player_id,
+      v_payout,
+      v_balance,
+      case
+        when p_result = 'win' then 'match_win'
+        else 'match_tie_refund'
+      end,
+      left(v_match.mode || ' match payout', 160)
+    );
+  else
+    insert into public.carmichaels_transactions (
+      player_id, amount, balance_after, transaction_type, note
+    )
+    values (
+      v_player_id,
+      0,
+      v_balance,
+      'match_loss',
+      left(v_match.mode || ' match lost', 160)
+    );
+  end if;
+
+  return v_balance;
+end;
+$$;
+
+revoke all on function public.settle_wagered_match(uuid, text)
+from public, anon;
+grant execute on function public.settle_wagered_match(uuid, text)
+to authenticated;
+
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
