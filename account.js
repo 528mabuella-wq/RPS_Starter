@@ -177,7 +177,11 @@ async function loadLeaderboard() {
     const { data, error } = await supabaseClient.rpc('get_player_leaderboard', { p_limit: 20 });
     if (error) {
         console.error('Unable to load the leaderboard.', error);
-        leaderboardMessage.textContent = 'The leaderboard is unavailable.';
+        const missingRpc = error.code === 'PGRST202'
+            || /get_player_leaderboard|could not find the function/i.test(error.message || '');
+        leaderboardMessage.textContent = missingRpc
+            ? 'Leaderboard setup is missing. Run the latest supabase/schema.sql migration.'
+            : `Leaderboard unavailable: ${error.message || 'Unknown Supabase error'}`;
         leaderboardMessage.className = 'leaderboard-message is-error';
         leaderboardList.innerHTML = '<p class="leaderboard-empty">Try again later.</p>';
         return;

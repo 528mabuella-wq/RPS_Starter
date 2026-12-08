@@ -1754,7 +1754,7 @@ begin
   end if;
 
   return query
-  with solo_stats as (
+  with stats as (
     select
       match.player_id,
       count(*) filter (where match.settled) as matches,
@@ -1763,65 +1763,24 @@ begin
       count(*) filter (where match.settled and match.result = 'tie') as ties
     from public.matches match
     group by match.player_id
-  ),
-  lobby_player_stats as (
-    select
-      lobby.player_one_id as player_id,
-      lobby.status,
-      lobby.winner_is_player_one,
-      true as is_player_one
-    from public.public_lobby_matches lobby
-    where lobby.player_one_is_guest = false
-      and lobby.player_one_id is not null
-
-    union all
-
-    select
-      lobby.player_two_id as player_id,
-      lobby.status,
-      lobby.winner_is_player_one,
-      false as is_player_one
-    from public.public_lobby_matches lobby
-    where lobby.player_two_is_guest = false
-      and lobby.player_two_id is not null
-  ),
-  lobby_stats as (
-    select
-      player_id,
-      count(*) filter (where status = 'completed') as matches,
-      count(*) filter (where status = 'completed' and winner_is_player_one is null) as ties,
-      count(*) filter (
-        where status = 'completed'
-          and ((is_player_one and winner_is_player_one = true)
-            or (not is_player_one and winner_is_player_one = false))
-      ) as wins,
-      count(*) filter (
-        where status = 'completed'
-          and ((is_player_one and winner_is_player_one = false)
-            or (not is_player_one and winner_is_player_one = true))
-      ) as losses
-    from lobby_player_stats
-    group by player_id
   )
   select
-    profile.id as player_id,
+    profile.id,
     profile.display_name,
-    coalesce(solo.matches, 0::bigint) + coalesce(lobby.matches, 0::bigint) as matches,
-    coalesce(solo.wins, 0::bigint) + coalesce(lobby.wins, 0::bigint) as wins,
-    coalesce(solo.losses, 0::bigint) + coalesce(lobby.losses, 0::bigint) as losses,
-    coalesce(solo.ties, 0::bigint) + coalesce(lobby.ties, 0::bigint) as ties
+    coalesce(stats.matches, 0::bigint),
+    coalesce(stats.wins, 0::bigint),
+    coalesce(stats.losses, 0::bigint),
+    coalesce(stats.ties, 0::bigint)
   from public.profiles profile
-  left join solo_stats solo on solo.player_id = profile.id
-  left join lobby_stats lobby on lobby.player_id = profile.id
+  left join stats on stats.player_id = profile.id
   order by
-    wins desc,
+    coalesce(stats.wins, 0::bigint) desc,
     (case
-      when coalesce(solo.matches, 0) + coalesce(lobby.matches, 0) > 0
-      then (coalesce(solo.wins, 0) + coalesce(lobby.wins, 0))::numeric
-           / (coalesce(solo.matches, 0) + coalesce(lobby.matches, 0))
+      when coalesce(stats.matches, 0::bigint) > 0
+      then coalesce(stats.wins, 0::bigint)::numeric / stats.matches
       else 0
     end) desc,
-    matches desc,
+    coalesce(stats.matches, 0::bigint) desc,
     profile.display_name asc
   limit p_limit;
 end;
