@@ -1,5 +1,6 @@
 // Collect a player name in the custom entry dialog, with a generic fallback.
 let playerName = "";
+let accountIsAuthenticated = false;
 const instructionsDialog = document.getElementById('instructionsDialog');
 const nameDialog = document.getElementById('nameDialog');
 const nameInput = document.getElementById('nameInput');
@@ -41,9 +42,25 @@ nameDialog.addEventListener('close', function () {
 });
 
 function continueToNameEntry() {
+    if (accountIsAuthenticated) {
+        return;
+    }
     nameDialog.showModal();
     nameInput.focus();
 }
+
+window.addEventListener('account:profile', function (event) {
+    accountIsAuthenticated = event.detail.authenticated;
+    if (accountIsAuthenticated) {
+        nameInput.value = event.detail.displayName;
+        setPlayerName(event.detail.displayName);
+        if (nameDialog.open) {
+            nameDialog.close();
+        }
+        return;
+    }
+    setPlayerName('Player');
+});
 
 document.getElementById('instructionsStart').addEventListener('click', function () {
     instructionsDialog.close();
@@ -76,8 +93,19 @@ document.getElementById('settingsCancel').addEventListener('click', function () 
     settingsDialog.close();
 });
 
-settingsForm.addEventListener('submit', function (event) {
+settingsForm.addEventListener('submit', async function (event) {
     event.preventDefault();
+    if (accountIsAuthenticated) {
+        try {
+            await window.saveAccountDisplayName(settingsNameInput.value);
+        } catch (error) {
+            console.error('Unable to save the account display name.', error);
+            document.getElementById('accountMessage').textContent =
+                'Your player name could not be saved. Check your connection and try again.';
+            document.getElementById('accountDialog').showModal();
+            return;
+        }
+    }
     setPlayerName(settingsNameInput.value);
     artworkStyle = classicArtworkOption.checked ? 'classic' : 'custom';
     battleAnimations = battleAnimationsOption.checked;

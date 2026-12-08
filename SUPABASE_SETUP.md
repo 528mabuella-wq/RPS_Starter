@@ -1,0 +1,43 @@
+# Supabase account setup
+
+The game uses Supabase Auth for credentials and a private `profiles` table for
+player display names. The Supabase publishable key is intended for browser use;
+never put a secret or service-role key in this project.
+
+## Connect a Supabase project
+
+1. Create a Supabase project.
+2. In the Supabase SQL Editor, run [`supabase/schema.sql`](./supabase/schema.sql).
+   It creates the profile table, an account-creation trigger, and row-level
+   security policies that only allow a signed-in player to read or update their
+   own profile.
+3. In the project API settings, copy the project URL and **publishable** key
+   (sometimes labelled `anon` on older projects) into `supabase-config.js`:
+
+   ```js
+   window.NEON_ARENA_SUPABASE = {
+     url: "https://YOUR_PROJECT_ID.supabase.co",
+     publishableKey: "YOUR_SUPABASE_PUBLISHABLE_KEY"
+   };
+   ```
+
+4. In Supabase Authentication settings, configure the site URL and allowed
+   redirect URLs for the address where this game will run. For local testing,
+   add `http://localhost:8000`.
+5. To test immediately, either disable email confirmation for the development
+   project or confirm the sign-up email before signing in. Keep email
+   confirmation enabled for a public deployment.
+
+## Run and verify locally
+
+Serve the project over HTTP (ES modules do not work when opening the HTML file
+directly with `file://`):
+
+```sh
+python3 -m http.server 8000
+```
+
+Open `http://localhost:8000`, create an account, and confirm the email if
+required. Verify that the account signs in, the display name appears in the
+game, the profile name can be changed, signing out returns to guest mode, and
+signing back in or refreshing restores the saved profile.

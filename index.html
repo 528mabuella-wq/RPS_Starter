@@ -109,6 +109,58 @@
     </form>
   </dialog>
 
+  <dialog class="account-dialog" id="accountDialog" aria-labelledby="accountDialogTitle">
+    <section class="account-panel">
+      <header class="account-heading">
+        <div>
+          <p class="eyebrow">PLAYER ACCOUNT</p>
+          <h2 id="accountDialogTitle">Your arena ID</h2>
+        </div>
+        <button class="settings-close" id="accountClose" type="button" aria-label="Close account">×</button>
+      </header>
+
+      <p class="account-message" id="accountMessage" role="status" aria-live="polite"></p>
+
+      <section id="accountSignedOut">
+        <div class="account-tabs" role="tablist" aria-label="Account action">
+          <button id="signInTab" type="button" role="tab" aria-selected="true" aria-controls="signInForm">Sign in</button>
+          <button id="signUpTab" type="button" role="tab" aria-selected="false" aria-controls="signUpForm">Create account</button>
+        </div>
+
+        <form class="account-form" id="signInForm">
+          <label for="signInEmail">EMAIL</label>
+          <input id="signInEmail" name="email" type="email" autocomplete="email" required maxlength="254">
+          <label for="signInPassword">PASSWORD</label>
+          <input id="signInPassword" name="password" type="password" autocomplete="current-password" required>
+          <button class="account-submit" type="submit">Sign in</button>
+        </form>
+
+        <form class="account-form" id="signUpForm" hidden>
+          <label for="signUpName">PLAYER NAME</label>
+          <input id="signUpName" name="displayName" type="text" autocomplete="nickname" minlength="1" maxlength="28" required>
+          <label for="signUpEmail">EMAIL</label>
+          <input id="signUpEmail" name="email" type="email" autocomplete="email" required maxlength="254">
+          <label for="signUpPassword">PASSWORD</label>
+          <input id="signUpPassword" name="password" type="password" autocomplete="new-password" minlength="8" required>
+          <p class="account-hint">Use at least 8 characters. Your password is handled by Supabase and is never stored by this game.</p>
+          <button class="account-submit" type="submit">Create account</button>
+        </form>
+      </section>
+
+      <section id="accountSignedIn" hidden>
+        <p class="account-email-label">SIGNED IN AS <strong id="accountEmail"></strong></p>
+        <form class="account-form" id="profileForm">
+          <label for="profileName">PLAYER NAME</label>
+          <input id="profileName" name="displayName" type="text" autocomplete="nickname" minlength="1" maxlength="28" required>
+          <button class="account-submit" type="submit">Save player profile</button>
+        </form>
+        <button class="account-sign-out" id="signOutButton" type="button">Sign out</button>
+      </section>
+
+      <p class="account-footnote">Account profiles are private to the signed-in player.</p>
+    </section>
+  </dialog>
+
   <dialog class="settings-dialog" id="settingsDialog" aria-labelledby="settingsDialogTitle">
     <form class="settings-form" id="settingsForm" method="dialog">
       <div class="settings-form-heading">
@@ -214,6 +266,11 @@
           <p class="arena-instructions">Click rock, paper, or scissors below. Then see how your move matches up against the computer.</p>
         </div>
         <div class="arena-header-actions">
+          <button class="settings-trigger account-trigger" id="accountButton" type="button" aria-label="Open account" aria-haspopup="dialog" aria-controls="accountDialog" title="Account">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4.42 0-8 2.24-8 5v1h16v-1c0-2.76-3.58-5-8-5Z" />
+            </svg>
+          </button>
           <button class="settings-trigger" id="settingsButton" type="button" aria-label="Open settings" aria-haspopup="dialog" aria-controls="settingsDialog" title="Settings">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M19.4 13a7.8 7.8 0 0 0 0-2l2-1.5-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3h-4l-.4 3.1a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.5a7.8 7.8 0 0 0 0 2l-2 1.5 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1L11 21h4l.4-3.1a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4-2.1-1.5ZM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" transform="translate(-1 -1)" />
@@ -308,6 +365,8 @@
     </main>
   </div>
 
+  <script src="supabase-config.js"></script>
   <script src="script.js"></script>
+  <script type="module" src="account.js"></script>
 </body>
 </html>
