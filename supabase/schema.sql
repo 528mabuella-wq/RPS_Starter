@@ -645,3 +645,301 @@ $$;
 
 revoke all on function public.get_rotating_featured_items(integer) from public, anon;
 grant execute on function public.get_rotating_featured_items(integer) to anon, authenticated;
+
+alter table public.marketplace_items
+  drop constraint if exists marketplace_items_item_type_check;
+
+alter table public.marketplace_items
+  add constraint marketplace_items_item_type_check
+  check (item_type in ('theme', 'banner', 'boost'));
+
+alter table public.marketplace_items
+  add column if not exists boost_type text,
+  add column if not exists duration_seconds integer,
+  add column if not exists boost_value numeric;
+
+create table if not exists public.player_boost_inventory (
+  id uuid primary key default gen_random_uuid(),
+  player_id uuid not null references auth.users (id) on delete cascade,
+  item_id text not null references public.marketplace_items (id) on delete cascade,
+  purchased_at timestamptz not null default now(),
+  activated_at timestamptz,
+  expires_at timestamptz
+);
+
+alter table public.player_boost_inventory enable row level security;
+revoke all on table public.player_boost_inventory from anon, authenticated;
+grant select on table public.player_boost_inventory to authenticated;
+
+drop policy if exists "Players can read their own boost inventory" on public.player_boost_inventory;
+create policy "Players can read their own boost inventory"
+  on public.player_boost_inventory
+  for select
+  to authenticated
+  using ((select auth.uid()) = player_id);
+
+insert into public.marketplace_items (
+  id, name, item_type, rarity, price, preview_color, preview_accent,
+  boost_type, duration_seconds, boost_value
+)
+values
+  ('boost-luck-30m', 'Lucky Spark · 30 min', 'boost', 'rare', 5000, '#092b25', '#42f5c5', 'luck', 1800, 0.5),
+  ('boost-luck-1h', 'Lucky Streak · 1 hour', 'boost', 'epic', 10000, '#10382b', '#68ffd3', 'luck', 3600, 0.5),
+  ('boost-luck-2h', 'Fortune Field · 2 hours', 'boost', 'epic', 20000, '#143426', '#9dff75', 'luck', 7200, 0.5),
+  ('boost-luck-6h', 'Lucky Aura · 6 hours', 'boost', 'legendary', 40000, '#152d20', '#d2ff74', 'luck', 21600, 0.5),
+  ('boost-luck-8h', 'Fortune Surge · 8 hours', 'boost', 'legendary', 60000, '#28300f', '#e7ff63', 'luck', 28800, 0.5),
+  ('boost-luck-24h', 'Golden Luck · 24 hours', 'boost', 'legendary', 100000, '#382b0d', '#ffd166', 'luck', 86400, 0.5),
+  ('boost-money-30m', 'Carmichaels Rush · 30 min', 'boost', 'rare', 5000, '#28200a', '#ffd166', 'money', 1800, 3),
+  ('boost-money-1h', 'Carmichaels Surge · 1 hour', 'boost', 'epic', 10000, '#33270a', '#ffcf52', 'money', 3600, 3),
+  ('boost-money-2h', 'Golden Payout · 2 hours', 'boost', 'epic', 20000, '#3a2908', '#ffe28a', 'money', 7200, 3),
+  ('boost-money-6h', 'Profit Engine · 6 hours', 'boost', 'legendary', 40000, '#3d2608', '#ffa83d', 'money', 21600, 3),
+  ('boost-money-8h', 'Fortune Vault · 8 hours', 'boost', 'legendary', 60000, '#3b1f0a', '#ff9d59', 'money', 28800, 3),
+  ('boost-money-24h', 'Carmichaels Crown · 24 hours', 'boost', 'legendary', 100000, '#39150e', '#ff7b5c', 'money', 86400, 3)
+on conflict (id) do update set
+  name = excluded.name,
+  item_type = excluded.item_type,
+  rarity = excluded.rarity,
+  price = excluded.price,
+  preview_color = excluded.preview_color,
+  preview_accent = excluded.preview_accent,
+  boost_type = excluded.boost_type,
+  duration_seconds = excluded.duration_seconds,
+  boost_value = excluded.boost_value;
+
+create or replace function public.purchase_marketplace_item(p_item_id text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_player_id uuid := auth.uid();
+  v_item public.marketplace_items%rowtype;
+  v_balance integer;
+begin
+  if v_player_id is null then
+    raise exception 'You must be signed in';
+  end if;
+
+  select * into v_item
+  from public.marketplace_items
+  where id = p_item_id;
+
+  if not found then
+    raise exception 'Marketplace item not found';
+  end if;
+
+  if v_item.item_type <> 'boost' and exists (
+    select 1 from public.player_inventory
+    where player_id = v_player_id and item_id = p_item_id
+  ) then
+    return 'owned';
+  end if;
+
+  select carmichaels into v_balance
+  from public.profiles
+  where id = v_player_id
+  for update;
+
+  if not found then
+    raise exception 'Player profile not found';
+  end if;
+  if v_balance < v_item.price then
+    raise exception 'Insufficient Carmichaels';
+  end if;
+
+  update public.profiles
+  set carmichaels = v_balance - v_item.price
+  where id = v_player_id;
+
+  if v_item.item_type = 'boost' then
+    insert into public.player_boost_inventory (player_id, item_id)
+    values (v_player_id, p_item_id);
+  else
+    insert into public.player_inventory (player_id, item_id)
+    values (v_player_id, p_item_id);
+  end if;
+
+  insert into public.carmichaels_transactions (
+    player_id, amount, balance_after, transaction_type, note
+  )
+  values (
+    v_player_id,
+    -v_item.price,
+    v_balance - v_item.price,
+    case when v_item.item_type = 'boost' then 'boost_purchase' else 'marketplace_purchase' end,
+    left(v_item.name, 160)
+  );
+
+  return 'purchased';
+end;
+$$;
+
+create or replace function public.activate_player_boost(p_boost_id uuid)
+returns timestamptz
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_player_id uuid := auth.uid();
+  v_item public.marketplace_items%rowtype;
+  v_boost public.player_boost_inventory%rowtype;
+  v_now timestamptz := now();
+begin
+  if v_player_id is null then
+    raise exception 'You must be signed in';
+  end if;
+
+  select * into v_boost
+  from public.player_boost_inventory
+  where id = p_boost_id and player_id = v_player_id
+  for update;
+
+  if not found then
+    raise exception 'Boost not found in your storage';
+  end if;
+  if v_boost.activated_at is not null then
+    raise exception 'This boost has already been used';
+  end if;
+
+  select * into v_item
+  from public.marketplace_items
+  where id = v_boost.item_id and item_type = 'boost';
+
+  if not found or v_item.duration_seconds is null then
+    raise exception 'Boost configuration is invalid';
+  end if;
+
+  perform 1
+  from public.profiles
+  where id = v_player_id
+  for update;
+
+  if exists (
+    select 1
+    from public.player_boost_inventory active_boost
+    join public.marketplace_items active_item on active_item.id = active_boost.item_id
+    where active_boost.player_id = v_player_id
+      and active_item.boost_type = v_item.boost_type
+      and active_boost.expires_at > v_now
+  ) then
+    raise exception 'A boost of this type is already active';
+  end if;
+
+  update public.player_boost_inventory
+  set activated_at = v_now,
+      expires_at = v_now + make_interval(secs => v_item.duration_seconds)
+  where id = p_boost_id;
+
+  return v_now + make_interval(secs => v_item.duration_seconds);
+end;
+$$;
+
+revoke all on function public.activate_player_boost(uuid) from public, anon;
+grant execute on function public.activate_player_boost(uuid) to authenticated;
+
+create or replace function public.get_active_player_boosts()
+returns table (
+  boost_type text,
+  boost_value numeric,
+  expires_at timestamptz
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select item.boost_type, item.boost_value, inventory.expires_at
+  from public.player_boost_inventory inventory
+  join public.marketplace_items item on item.id = inventory.item_id
+  where inventory.player_id = auth.uid()
+    and inventory.activated_at is not null
+    and inventory.expires_at > now();
+$$;
+
+revoke all on function public.get_active_player_boosts() from public, anon;
+grant execute on function public.get_active_player_boosts() to authenticated;
+
+create or replace function public.settle_wagered_match(
+  p_match_id uuid,
+  p_result text
+)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_player_id uuid := auth.uid();
+  v_match public.matches%rowtype;
+  v_payout integer := 0;
+  v_balance integer;
+  v_money_multiplier integer := 2;
+begin
+  if v_player_id is null then
+    raise exception 'You must be signed in';
+  end if;
+  if p_result not in ('win', 'loss', 'tie') then
+    raise exception 'Invalid match result';
+  end if;
+
+  select * into v_match
+  from public.matches
+  where id = p_match_id
+  for update;
+
+  if not found or v_match.player_id <> v_player_id then
+    raise exception 'Match not found';
+  end if;
+  if v_match.settled then
+    raise exception 'This match has already been settled';
+  end if;
+
+  if p_result = 'win' then
+    if exists (
+      select 1
+      from public.player_boost_inventory active_boost
+      join public.marketplace_items item on item.id = active_boost.item_id
+      where active_boost.player_id = v_player_id
+        and item.boost_type = 'money'
+        and active_boost.expires_at > now()
+    ) then
+      v_money_multiplier := 3;
+    end if;
+    v_payout := v_match.wager * v_money_multiplier;
+  elsif p_result = 'tie' then
+    v_payout := v_match.wager;
+  end if;
+
+  select carmichaels into v_balance
+  from public.profiles
+  where id = v_player_id
+  for update;
+
+  v_balance := v_balance + v_payout;
+  update public.profiles set carmichaels = v_balance where id = v_player_id;
+
+  update public.matches
+  set result = p_result, settled = true, settled_at = now()
+  where id = p_match_id;
+
+  insert into public.carmichaels_transactions (
+    player_id, amount, balance_after, transaction_type, note
+  )
+  values (
+    v_player_id,
+    case when p_result = 'loss' then 0 else v_payout end,
+    v_balance,
+    case
+      when p_result = 'win' and v_money_multiplier = 3 then 'match_win_money_boost'
+      when p_result = 'win' then 'match_win'
+      when p_result = 'tie' then 'match_tie_refund'
+      else 'match_loss'
+    end,
+    left(v_match.mode || ' match settlement', 160)
+  );
+
+  return v_balance;
+end;
+$$;

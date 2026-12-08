@@ -213,6 +213,7 @@
         <button id="featuredTab" type="button" role="tab" aria-selected="false">Featured</button>
         <button id="themesTab" type="button" role="tab" aria-selected="true">Themes</button>
         <button id="bannersTab" type="button" role="tab" aria-selected="false">Banners</button>
+        <button id="boostsTab" type="button" role="tab" aria-selected="false">Boosts</button>
       </div>
       <div class="marketplace-toolbar">
         <label class="marketplace-search" for="marketplaceSearch">
@@ -238,7 +239,31 @@
           <strong id="shopCountdown">--:--:--</strong>
         </div>
       </section>
+      <section class="boosts-explainer" id="boostsExplainer" hidden>
+        <p><strong>Luck boost</strong> increases your chance to win a round from 1-in-3 to 1-in-2.</p>
+        <p><strong>Money boost</strong> raises a Best of 5 win payout from 2× to 3× your wager.</p>
+        <small>Buy now, activate later from Storage. The timer starts when activated.</small>
+      </section>
       <div id="marketplaceGrid" class="marketplace-grid" aria-live="polite"></div>
+    </section>
+  </dialog>
+
+  <dialog class="storage-dialog" id="storageDialog" aria-labelledby="storageDialogTitle">
+    <section class="storage-panel">
+      <header class="marketplace-heading">
+        <div>
+          <p class="eyebrow">YOUR COLLECTION</p>
+          <h2 id="storageDialogTitle">Storage</h2>
+        </div>
+        <button class="settings-close" id="storageClose" type="button" aria-label="Close storage">×</button>
+      </header>
+      <p class="marketplace-message" id="storageMessage" role="status" aria-live="polite"></p>
+      <div class="marketplace-tabs storage-tabs" role="tablist" aria-label="Storage category">
+        <button id="storageCosmeticsTab" type="button" role="tab" aria-selected="true">Cosmetics</button>
+        <button id="storageBoostsTab" type="button" role="tab" aria-selected="false">Boosts</button>
+      </div>
+      <div class="storage-active-boosts" id="storageActiveBoosts"></div>
+      <div class="storage-grid" id="storageGrid"></div>
     </section>
   </dialog>
 
@@ -354,6 +379,11 @@
           <button class="settings-trigger marketplace-trigger" id="marketplaceButton" type="button" aria-label="Open marketplace" aria-haspopup="dialog" aria-controls="marketplaceDialog" title="Marketplace">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M3 7h18l-2 13H5L3 7Zm3-4h12l2 4H4l2-4Zm3 7v3h2v-3h2v3h2v-3h2v3h2v-3h2v3a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0v-3h2Z" />
+            </svg>
+          </button>
+          <button class="settings-trigger storage-trigger" id="storageButton" type="button" aria-label="Open storage" aria-haspopup="dialog" aria-controls="storageDialog" title="Storage">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 5h16v3H4V5Zm1 5h14l-1 10H6L5 10Zm4 2v2h6v-2H9Z" />
             </svg>
           </button>
           <button class="settings-trigger account-trigger" id="accountButton" type="button" aria-label="Open account" aria-haspopup="dialog" aria-controls="accountDialog" title="Account">

@@ -68,6 +68,18 @@ It adds a shared daily rotating featured-shop RPC. The rotation is deterministic
 from the current UTC day, so all users see the same 4 featured cosmetics until
 the next midnight UTC.
 
+## Storage and timed boosts
+
+Rerun [`supabase/schema.sql`](./supabase/schema.sql) to add the Storage page and
+the timed Luck/Money boost catalog. Boost purchases are stored separately from
+cosmetics. Activate a boost from Storage to start its timer; one Luck and one
+Money boost may be active at a time.
+
+Luck boosts increase the player's round-win chance from 1/3 to 1/2 for the
+active duration. Money boosts make an authenticated Best of 5 win pay 3x the
+wager instead of 2x while active. Boosts cost 5,000–100,000 Carmichaels and
+last 30 minutes, 1, 2, 6, 8, or 24 hours.
+
 ## Stage 7: Player profile setup
 
 Rerun [`supabase/schema.sql`](./supabase/schema.sql) to create the private

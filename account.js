@@ -14,15 +14,21 @@ const signInForm = document.getElementById('signInForm');
 const signUpForm = document.getElementById('signUpForm');
 const profileForm = document.getElementById('profileForm');
 const marketplaceDialog = document.getElementById('marketplaceDialog');
+const storageDialog = document.getElementById('storageDialog');
 const marketplaceGrid = document.getElementById('marketplaceGrid');
 const marketplaceMessage = document.getElementById('marketplaceMessage');
+const storageGrid = document.getElementById('storageGrid');
+const storageMessage = document.getElementById('storageMessage');
+const storageActiveBoosts = document.getElementById('storageActiveBoosts');
 const themesTab = document.getElementById('themesTab');
 const bannersTab = document.getElementById('bannersTab');
+const boostsTab = document.getElementById('boostsTab');
 const featuredTab = document.getElementById('featuredTab');
 const shopCountdown = document.getElementById('shopCountdown');
 const marketplaceBalance = document.getElementById('marketplaceBalance');
 const marketplaceSearch = document.getElementById('marketplaceSearch');
 const featuredBanner = document.getElementById('featuredBanner');
+const boostsExplainer = document.getElementById('boostsExplainer');
 const profileMatches = document.getElementById('profileMatches');
 const profileWins = document.getElementById('profileWins');
 const profileLosses = document.getElementById('profileLosses');
@@ -42,6 +48,11 @@ let marketplaceRarity = 'all';
 let marketplaceSearchTerm = '';
 let equippedTheme = null;
 let equippedBanner = null;
+let playerBoosts = [];
+let activeBoosts = [];
+let storageCategory = 'cosmetics';
+let boostTimer = null;
+let boostExpiryRefreshPending = false;
 
 function setMessage(message, type = '') {
     accountMessage.textContent = message;
@@ -59,6 +70,8 @@ function setAccountState(user) {
         ownedItemIds = new Set();
         equippedTheme = null;
         equippedBanner = null;
+        playerBoosts = [];
+        activeBoosts = [];
         accountBalance.textContent = '1000';
         updateMarketplaceBalance(1000);
         transactionList.innerHTML = '<p class="transaction-empty">Sign in to view transactions.</p>';
@@ -69,6 +82,7 @@ function setAccountState(user) {
         equippedItems.innerHTML = '<p class="profile-empty">No cosmetics equipped.</p>';
         profileInventory.innerHTML = '<p class="profile-empty">No cosmetics owned.</p>';
         profileMatchHistory.innerHTML = '<p class="profile-empty">No matches played yet.</p>';
+        renderStorage();
         if (supabaseClient) {
             window.setTimeout(() => loadMarketplace(null), 0);
         }
@@ -155,6 +169,133 @@ async function loadPlayerProfileSections(user) {
         profileWins.textContent = String(statsResult.data.wins || 0);
         profileLosses.textContent = String(statsResult.data.losses || 0);
         profileTies.textContent = String(statsResult.data.ties || 0);
+    }
+
+    async function loadPlayerBoosts(user) {
+        if (!user) {
+            playerBoosts = [];
+            activeBoosts = [];
+            renderStorage();
+            return;
+        }
+
+        const [{ data, error }, activeResult] = await Promise.all([
+            supabaseClient
+                .from('player_boost_inventory')
+                .select('id, item_id, purchased_at, activated_at, expires_at, marketplace_items(name, rarity, boost_type, duration_seconds, price, preview_color, preview_accent)')
+                .eq('player_id', user.id)
+                .order('purchased_at', { ascending: false }),
+            supabaseClient.rpc('get_active_player_boosts')
+        ]);
+
+        if (currentUser?.id !== user.id) return;
+        if (error || activeResult.error) {
+            console.error('Unable to load boost inventory.', error || activeResult.error);
+            storageMessage.textContent = 'Boost storage could not be loaded.';
+            return;
+        }
+        playerBoosts = data || [];
+        activeBoosts = activeResult.data || [];
+        renderStorage();
+    }
+
+    function renderStorage() {
+        storageGrid.replaceChildren();
+        storageActiveBoosts.replaceChildren();
+        if (storageCategory === 'boosts') {
+            if (activeBoosts.length) {
+                activeBoosts.forEach((boost) => {
+                    const active = document.createElement('div');
+                    active.className = `active-boost-card boost-${boost.boost_type}`;
+                    active.innerHTML =
+                        `<span>${boost.boost_type === 'luck' ? 'LUCK ACTIVE' : 'MONEY ACTIVE'}</span>` +
+                        `<strong>${boost.boost_type === 'luck' ? 'Lucky rounds' : '3× win payout'}</strong>` +
+                        `<small data-expires-at="${escapeHtml(boost.expires_at)}">Active</small>`;
+                    storageActiveBoosts.appendChild(active);
+                });
+            }
+
+            const unusedBoosts = playerBoosts.filter((boost) => !boost.activated_at);
+            const usedBoosts = playerBoosts.filter((boost) => boost.activated_at);
+            const listedBoosts = [...unusedBoosts, ...usedBoosts];
+            if (!listedBoosts.length) {
+                storageGrid.innerHTML = '<p class="profile-empty">No boosts in storage. Find them in the item shop.</p>';
+                return;
+            }
+            listedBoosts.forEach((boost) => {
+                const item = boost.marketplace_items;
+                if (!item) return;
+                const active = boost.expires_at && new Date(boost.expires_at).getTime() > Date.now();
+                const typeAlreadyActive = activeBoosts.some((entry) => entry.boost_type === item.boost_type);
+                const unavailable = Boolean(boost.activated_at) || typeAlreadyActive;
+                const card = document.createElement('article');
+                card.className = `storage-card rarity-${item.rarity}`;
+                card.innerHTML =
+                    `<div class="storage-card-mark boost-${item.boost_type}">${item.boost_type === 'luck' ? '✦' : 'C'}</div>` +
+                    `<div class="storage-card-copy"><span>${escapeHtml(item.boost_type.toUpperCase())} BOOST · ${formatDuration(item.duration_seconds)}</span>` +
+                    `<strong>${escapeHtml(item.name)}</strong>` +
+                    `<small>${boost.activated_at ? active ? 'In use' : 'Expired' : 'Ready to activate'}</small></div>` +
+                    `<button type="button" class="storage-action" data-boost-id="${escapeHtml(boost.id)}" ${unavailable ? 'disabled' : ''}>` +
+                    `${boost.activated_at ? active ? 'Active' : 'Used' : typeAlreadyActive ? 'Type active' : 'Activate'}</button>`;
+                storageGrid.appendChild(card);
+            });
+            updateStorageBoostTimers();
+            return;
+        }
+
+        const ownedCosmetics = marketplaceItems.filter((item) =>
+            item.item_type !== 'boost' && ownedItemIds.has(item.id)
+        );
+        if (!ownedCosmetics.length) {
+            storageGrid.innerHTML = '<p class="profile-empty">No cosmetics owned yet. Browse the item shop to get started.</p>';
+            return;
+        }
+        ownedCosmetics.forEach((item) => {
+            const equipped = item.item_type === 'theme'
+                ? equippedTheme === item.id
+                : equippedBanner === item.id;
+            const card = document.createElement('article');
+            card.className = `storage-card rarity-${item.rarity}`;
+            card.innerHTML =
+                `<div class="storage-cosmetic-swatch" style="--preview-color:${escapeHtml(item.preview_color)};--preview-accent:${escapeHtml(item.preview_accent)}"></div>` +
+                `<div class="storage-card-copy"><span>${escapeHtml(item.item_type.toUpperCase())} · ${escapeHtml(item.rarity.toUpperCase())}</span>` +
+                `<strong>${escapeHtml(item.name)}</strong><small>${equipped ? 'Equipped now' : 'Owned cosmetic'}</small></div>` +
+                `<button type="button" class="storage-action" data-item-id="${escapeHtml(item.id)}" data-action="${equipped ? 'unequip' : 'equip'}">` +
+                `${equipped ? 'Unequip' : 'Equip'}</button>`;
+            storageGrid.appendChild(card);
+        });
+    }
+
+    function formatDuration(seconds) {
+        const hours = seconds / 3600;
+        return hours >= 1 ? `${hours}h` : `${Math.round(seconds / 60)}m`;
+    }
+
+    function updateStorageBoostTimers() {
+        if (boostTimer) window.clearInterval(boostTimer);
+        const update = () => {
+            let expired = false;
+            storageActiveBoosts.querySelectorAll('[data-expires-at]').forEach((timer) => {
+                const seconds = Math.max(0, Math.floor((new Date(timer.dataset.expiresAt).getTime() - Date.now()) / 1000));
+                const hours = Math.floor(seconds / 3600);
+                const minutes = Math.floor((seconds % 3600) / 60);
+                const remainingSeconds = seconds % 60;
+                timer.textContent = `${hours}h ${String(minutes).padStart(2, '0')}m ${String(remainingSeconds).padStart(2, '0')}s remaining`;
+                expired ||= seconds === 0;
+            });
+            if (expired && currentUser && !boostExpiryRefreshPending) {
+                boostExpiryRefreshPending = true;
+                window.setTimeout(async () => {
+                    try {
+                        await loadPlayerBoosts(currentUser);
+                    } finally {
+                        boostExpiryRefreshPending = false;
+                    }
+                }, 1000);
+            }
+        };
+        update();
+        boostTimer = window.setInterval(update, 1000);
     }
 
     if (!matchesResult.error && matchesResult.data.length) {
@@ -272,7 +413,7 @@ async function loadMarketplace(user) {
     const [{ data: items, error: itemError }, inventoryResult, rotationResult] = await Promise.all([
         supabaseClient
             .from('marketplace_items')
-            .select('id, name, item_type, rarity, price, preview_color, preview_accent')
+            .select('id, name, item_type, rarity, price, preview_color, preview_accent, boost_type, duration_seconds, boost_value')
             .order('price', { ascending: true }),
         user
             ? supabaseClient
@@ -317,6 +458,7 @@ function renderMarketplace() {
         );
     }
     featuredBanner.hidden = marketplaceCategory !== 'featured';
+    boostsExplainer.hidden = marketplaceCategory !== 'boost';
     marketplaceGrid.replaceChildren();
     if (!visibleItems.length) {
         const empty = document.createElement('p');
@@ -330,19 +472,19 @@ function renderMarketplace() {
         const owned = ownedItemIds.has(item.id);
         const equipped = item.item_type === 'theme'
             ? equippedTheme === item.id
-            : equippedBanner === item.id;
+            : item.item_type === 'banner' && equippedBanner === item.id;
         const card = document.createElement('article');
         card.className = `marketplace-card rarity-${item.rarity}`;
         card.innerHTML =
             `<div class="cosmetic-preview" style="--preview-color:${escapeHtml(item.preview_color)};--preview-accent:${escapeHtml(item.preview_accent)}">` +
-            `<div class="cosmetic-preview-top"><span>${escapeHtml(item.item_type === 'theme' ? 'THEME' : 'BANNER')}</span>` +
+            `<div class="cosmetic-preview-top"><span>${escapeHtml(item.item_type.toUpperCase())}</span>` +
             `<span class="rarity-badge">${escapeHtml(item.rarity)}</span></div>` +
             `<div class="cosmetic-preview-name"><strong>${escapeHtml(item.name)}</strong>` +
             `<span>${equipped ? 'CURRENTLY EQUIPPED' : owned ? 'IN YOUR INVENTORY' : 'AVAILABLE NOW'}</span></div></div>` +
             `<div class="cosmetic-meta"><strong>${owned ? 'OWNED' : `${formatCarmichaels(item.price)} C`}</strong>` +
-            `<span>${owned ? 'COSMETIC' : 'CARMICHAELS'}</span></div>` +
+            `<span>${item.item_type === 'boost' ? `${formatDuration(item.duration_seconds)} · ${item.boost_type.toUpperCase()}` : owned ? 'COSMETIC' : 'CARMICHAELS'}</span></div>` +
             `<button type="button" class="cosmetic-action" data-item-id="${escapeHtml(item.id)}">` +
-            `${equipped ? 'Unequip' : owned ? 'Equip' : 'Purchase'}</button>`;
+            `${item.item_type === 'boost' ? 'Buy boost' : equipped ? 'Unequip' : owned ? 'Equip' : 'Purchase'}</button>`;
         marketplaceGrid.appendChild(card);
     });
 }
@@ -400,6 +542,7 @@ async function loadProfile(user) {
         await loadTransactions(user);
         await loadMarketplace(user);
         await loadPlayerProfileSections(user);
+        await loadPlayerBoosts(user);
         applyEquippedCosmetics();
     } catch (error) {
         if (currentUser?.id === user.id) {
@@ -598,6 +741,14 @@ window.refreshCarmichaels = async function () {
     return currentBalance;
 };
 
+window.getActiveGameBoosts = async function () {
+    if (!currentUser) return [];
+    const { data, error } = await supabaseClient.rpc('get_active_player_boosts');
+    if (error) throw error;
+    activeBoosts = data || [];
+    return activeBoosts.filter((boost) => new Date(boost.expires_at).getTime() > Date.now());
+};
+
 window.startWageredMatch = async function (matchId, mode, wager) {
     if (!currentUser) {
         throw new Error('Sign in before starting a wagered match.');
@@ -673,6 +824,7 @@ document.getElementById('marketplaceClose').addEventListener('click', function (
 themesTab.addEventListener('click', function () {
     marketplaceCategory = 'theme';
     featuredTab.setAttribute('aria-selected', 'false');
+    boostsTab.setAttribute('aria-selected', 'false');
     themesTab.setAttribute('aria-selected', 'true');
     bannersTab.setAttribute('aria-selected', 'false');
     renderMarketplace();
@@ -681,8 +833,18 @@ themesTab.addEventListener('click', function () {
 bannersTab.addEventListener('click', function () {
     marketplaceCategory = 'banner';
     featuredTab.setAttribute('aria-selected', 'false');
+    boostsTab.setAttribute('aria-selected', 'false');
     themesTab.setAttribute('aria-selected', 'false');
     bannersTab.setAttribute('aria-selected', 'true');
+    renderMarketplace();
+});
+
+boostsTab.addEventListener('click', function () {
+    marketplaceCategory = 'boost';
+    featuredTab.setAttribute('aria-selected', 'false');
+    themesTab.setAttribute('aria-selected', 'false');
+    bannersTab.setAttribute('aria-selected', 'false');
+    boostsTab.setAttribute('aria-selected', 'true');
     renderMarketplace();
 });
 
@@ -691,7 +853,74 @@ featuredTab.addEventListener('click', function () {
     featuredTab.setAttribute('aria-selected', 'true');
     themesTab.setAttribute('aria-selected', 'false');
     bannersTab.setAttribute('aria-selected', 'false');
+    boostsTab.setAttribute('aria-selected', 'false');
     renderMarketplace();
+});
+
+document.getElementById('storageButton').addEventListener('click', async function () {
+    storageDialog.showModal();
+    storageMessage.textContent = currentUser
+        ? 'Your owned items and active boosts.'
+        : 'Sign in to see items saved to your account.';
+    if (currentUser) {
+        await loadPlayerBoosts(currentUser);
+    } else {
+        renderStorage();
+    }
+});
+
+document.getElementById('storageClose').addEventListener('click', function () {
+    storageDialog.close();
+});
+
+document.getElementById('storageCosmeticsTab').addEventListener('click', function () {
+    storageCategory = 'cosmetics';
+    document.getElementById('storageCosmeticsTab').setAttribute('aria-selected', 'true');
+    document.getElementById('storageBoostsTab').setAttribute('aria-selected', 'false');
+    renderStorage();
+});
+
+document.getElementById('storageBoostsTab').addEventListener('click', function () {
+    storageCategory = 'boosts';
+    document.getElementById('storageCosmeticsTab').setAttribute('aria-selected', 'false');
+    document.getElementById('storageBoostsTab').setAttribute('aria-selected', 'true');
+    renderStorage();
+});
+
+storageGrid.addEventListener('click', async function (event) {
+    const button = event.target.closest('.storage-action');
+    if (!button || !currentUser) return;
+    button.disabled = true;
+    try {
+        if (button.dataset.boostId) {
+            const { error } = await supabaseClient.rpc('activate_player_boost', {
+                p_boost_id: button.dataset.boostId
+            });
+            if (error) throw error;
+            storageMessage.textContent = 'Boost activated! Its timer starts now.';
+            activeBoosts = [];
+            await loadPlayerBoosts(currentUser);
+            return;
+        }
+
+        const item = marketplaceItems.find((cosmetic) => cosmetic.id === button.dataset.itemId);
+        const action = button.dataset.action;
+        const { error } = action === 'equip'
+            ? await supabaseClient.rpc('set_equipped_marketplace_item', { p_item_id: item.id })
+            : await supabaseClient.rpc('unequip_marketplace_item', { p_item_type: item.item_type });
+        if (error) throw error;
+        if (item.item_type === 'theme') equippedTheme = action === 'equip' ? item.id : null;
+        else equippedBanner = action === 'equip' ? item.id : null;
+        applyEquippedCosmetics();
+        await loadPlayerProfileSections(currentUser);
+        renderStorage();
+        storageMessage.textContent = `${item.name} ${action === 'equip' ? 'equipped' : 'unequipped'}.`;
+    } catch (error) {
+        console.error('Unable to use storage item.', error);
+        storageMessage.textContent = error.message || 'That item could not be activated.';
+    } finally {
+        button.disabled = false;
+    }
 });
 
 marketplaceSearch.addEventListener('input', function () {
@@ -753,12 +982,15 @@ marketplaceGrid.addEventListener('click', async function (event) {
                 { p_item_id: itemId }
             );
             if (error) throw error;
-            ownedItemIds.add(itemId);
+            if (item.item_type !== 'boost') {
+                ownedItemIds.add(itemId);
+            }
             setMarketplaceMessage(
                 data === 'owned' ? `${item.name} is already owned.` : `${item.name} purchased.`,
                 'success'
             );
             await window.refreshCarmichaels();
+            await loadPlayerBoosts(currentUser);
         }
         applyEquippedCosmetics();
         renderMarketplace();

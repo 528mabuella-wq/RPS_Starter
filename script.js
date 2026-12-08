@@ -220,18 +220,32 @@ async function playRound(playerChoice){
     document.getElementById('roundResult').textContent =
         animateBattle ? 'The clash begins...' : 'Choosing moves...';
 
-// Pick the computer's move from the three available choices.
+    let activeBoosts = [];
+    if (accountIsAuthenticated && window.getActiveGameBoosts) {
+        try {
+            activeBoosts = await window.getActiveGameBoosts();
+        } catch (error) {
+            console.error('Unable to verify active boosts.', error);
+            document.getElementById('roundResult').textContent =
+                'Could not verify your active boosts; this round will use normal odds.';
+        }
+    }
 
-let randomNumber = Math.floor(Math.random() * 3)
-let computerChoice
-
-if(randomNumber === 0){
-    computerChoice = 'rock';
-} else if (randomNumber === 1){
-    computerChoice = 'paper'
-}else {
-    computerChoice = 'scissors'
-}
+    const luckActive = activeBoosts.some((boost) => boost.boost_type === 'luck');
+    let computerChoice;
+    if (luckActive) {
+        const roll = Math.random();
+        computerChoice = roll < 0.5
+            ? winningChoices[playerChoice]
+            : roll < 0.75
+                ? playerChoice
+                : Object.keys(winningChoices).find(
+                    (choice) => winningChoices[choice] === playerChoice
+                );
+    } else {
+        const choices = ['rock', 'paper', 'scissors'];
+        computerChoice = choices[Math.floor(Math.random() * choices.length)];
+    }
     // Show both choices and wait until their image files are decoded.
     playerImage.src = choiceImages[artworkStyle][playerChoice];
     currentPlayerChoice = playerChoice;
@@ -340,9 +354,27 @@ async function settleActiveMatch(result) {
     matchStarted = false;
     activeMatchId = null;
     activeWager = 0;
+    updateWagerControls();
 }
 
 document.getElementById('startMatchButton').addEventListener('click', async function () {
+    if (matchStarted) {
+        if (activeGameMode === 'endless') {
+            matchStarted = false;
+            playerWins = 0;
+            computerWins = 0;
+            document.getElementById('playerScore').textContent = '0';
+            document.getElementById('computerScore').textContent = '0';
+            document.getElementById('roundResult').textContent =
+                'Endless session ended. No wager was placed.';
+            updateWagerControls();
+            return;
+        }
+        document.getElementById('roundResult').textContent =
+            'Finish or reset your current match before starting another.';
+        return;
+    }
+
     const mode = document.getElementById('endlessMode').checked
         ? 'endless'
         : 'best-of-5';
@@ -365,6 +397,7 @@ document.getElementById('startMatchButton').addEventListener('click', async func
             'ENDLESS MODE — PLAY AS MANY ROUNDS AS YOU WANT';
         document.getElementById('roundResult').textContent =
             'Endless mode started. No wager — just have fun!';
+        updateWagerControls();
         return;
     }
 
@@ -412,7 +445,7 @@ document.getElementById('startMatchButton').addEventListener('click', async func
             error.message || 'Unable to start the wagered match.';
         activeMatchId = null;
     } finally {
-        button.disabled = false;
+        updateWagerControls();
     }
 });
 
@@ -429,12 +462,18 @@ function updateWagerControls() {
     const wagerField = document.getElementById('wagerField');
     const wagerInput = document.getElementById('wagerInput');
     const startButton = document.getElementById('startMatchButton');
+    const modeInputs = document.querySelectorAll('input[name="gameMode"]');
+    modeInputs.forEach((input) => {
+        input.disabled = matchStarted;
+    });
     wagerField.classList.toggle('is-disabled', endlessSelected);
-    wagerInput.disabled = endlessSelected;
+    wagerInput.disabled = endlessSelected || matchStarted;
+    startButton.disabled = matchStarted && activeGameMode !== 'endless';
     document.getElementById('wagerLabel').textContent =
         endlessSelected ? 'NO WAGER' : 'WAGER';
-    startButton.firstChild.textContent =
-        endlessSelected ? 'Start endless ' : 'Start match ';
+    startButton.firstChild.textContent = matchStarted && activeGameMode === 'endless'
+        ? 'End endless '
+        : endlessSelected ? 'Start endless ' : 'Start match ';
     if (!matchStarted) {
         document.querySelector('.arena-stamp strong').textContent =
             endlessSelected ? '∞' : 'BO5';
@@ -476,4 +515,6 @@ document.getElementById('resetBtn').addEventListener('click', async function () 
     document.getElementById('winBanner').classList.add('d-none');
     document.getElementById('choiceButtons').classList.remove('d-none');
     choiceButtons.forEach(button => button.disabled = false);
+    matchStarted = false;
+    updateWagerControls();
 });
