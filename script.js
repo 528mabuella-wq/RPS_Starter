@@ -1,14 +1,35 @@
-// Ask for a player name and provide a fallback if the prompt is blank or cancelled.
+// Collect a player name in the custom entry dialog, with a generic fallback.
+let playerName = "";
+const nameDialog = document.getElementById('nameDialog');
+const nameInput = document.getElementById('nameInput');
+const nameForm = document.getElementById('nameForm');
 
-let playerName = prompt("what is your name?");
-
-if (playerName === "" || playerName === null){
-    playerName = "Nicholas Antonio Carmichael";
-
+function setPlayerName(value) {
+    playerName = value.trim() || "Player";
+    document.getElementById('greeting').textContent = "Welcome, " + playerName + "!";
+    document.getElementById('playerLabel').textContent = playerName;
+    document.body.classList.add('page-ready');
 }
 
-document.getElementById('greeting').textContent = "Welcome, " + playerName + "!";
-document.getElementById('playerLabel').textContent = playerName
+nameForm.addEventListener('submit', function (event) {
+    event.preventDefault();
+    setPlayerName(nameInput.value);
+    nameDialog.close();
+});
+
+document.getElementById('nameSkip').addEventListener('click', function () {
+    setPlayerName("");
+    nameDialog.close();
+});
+
+nameDialog.addEventListener('close', function () {
+    if (!playerName) {
+        setPlayerName(nameInput.value);
+    }
+});
+
+nameDialog.showModal();
+nameInput.focus();
 
 // Track the series score, input lock, and moves that beat each other.
     let playerWins = 0;
