@@ -33,9 +33,13 @@
 
       <main class="instructions-content">
         <section class="instructions-intro">
+          <div class="first-time-welcome" id="firstTimeWelcome" hidden>
+            <span class="first-time-welcome-mark" aria-hidden="true">NEW</span>
+            <span><strong>First time playing?</strong><small>Start with this quick guide.</small></span>
+          </div>
           <p class="eyebrow"><span class="eyebrow-line"></span> THREE MOVES. THREE COUNTERS.</p>
           <h1 id="instructionsTitle">Know your move.<br><span>Win the round.</span></h1>
-          <p>Pick rock, paper, or scissors at the same time as the computer. Every move beats one and loses to another.</p>
+          <p>Choose rock, paper, or scissors. In solo play the computer picks too; in public matches, confirm your move and wait for your opponent.</p>
         </section>
 
         <section class="rule-grid" aria-label="Which move beats which">
@@ -419,6 +423,10 @@
           <p class="eyebrow"><span class="eyebrow-line"></span> HOW TO PLAY</p>
           <h2 class="arena-title">Choose your attack</h2>
           <p class="arena-instructions">Click rock, paper, or scissors below. Then see how your move matches up against the computer.</p>
+          <button class="how-to-play-button" id="howToPlayButton" type="button" aria-label="First time playing? Open the how to play guide" aria-haspopup="dialog" aria-controls="instructionsDialog">
+            <span class="how-to-play-mark" aria-hidden="true">?</span>
+            <span><strong>First time playing?</strong><small>Open the quick guide</small></span>
+          </button>
         </div>
         <div class="arena-header-actions">
           <div class="wallet-pill" title="Carmichaels balance" aria-label="Carmichaels balance">

@@ -358,6 +358,50 @@ body.battle-active {
   margin-bottom: 25px;
 }
 
+.first-time-welcome {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 11px 13px;
+  border: 1px solid rgba(66, 245, 197, 0.34);
+  border-radius: 10px;
+  background: linear-gradient(110deg, rgba(66, 245, 197, 0.13), rgba(66, 245, 197, 0.035));
+  box-shadow: 0 0 24px rgba(66, 245, 197, 0.07);
+}
+
+.first-time-welcome[hidden] {
+  display: none;
+}
+
+.first-time-welcome-mark {
+  display: grid;
+  min-width: 42px;
+  min-height: 34px;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--accent-color);
+  color: #101126;
+  font-size: 0.58rem;
+  font-weight: 1000;
+  letter-spacing: 0.08em;
+}
+
+.first-time-welcome > span:last-child {
+  display: grid;
+  gap: 3px;
+}
+
+.first-time-welcome strong {
+  color: #e8fff8;
+  font-size: 0.82rem;
+}
+
+.first-time-welcome small {
+  color: #b7c8ca;
+  font-size: 0.68rem;
+}
+
 .instructions-intro h1 {
   margin: 11px 0 10px;
   font-size: clamp(2rem, 5vw, 3.2rem);
@@ -2442,6 +2486,60 @@ body.battle-active .battle-sparks {
   .arena-header {
     min-height: 63px;
     gap: 10px;
+  }
+
+  .how-to-play-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    margin-top: 12px;
+    padding: 7px 12px 7px 8px;
+    border: 1px solid rgba(66, 245, 197, 0.44);
+    border-radius: 10px;
+    background: rgba(66, 245, 197, 0.09);
+    color: var(--text-color);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
+  }
+
+  .how-to-play-button:hover,
+  .how-to-play-button:focus-visible {
+    transform: translateY(-1px);
+    border-color: var(--accent-color);
+    background: rgba(66, 245, 197, 0.16);
+    outline: 2px solid rgba(66, 245, 197, 0.32);
+    outline-offset: 2px;
+  }
+
+  .how-to-play-mark {
+    display: grid;
+    width: 31px;
+    height: 31px;
+    flex: 0 0 auto;
+    place-items: center;
+    border-radius: 8px;
+    background: var(--accent-color);
+    color: #101126;
+    font-size: 1.05rem;
+    font-weight: 1000;
+  }
+
+  .how-to-play-button > span:last-child {
+    display: grid;
+    gap: 2px;
+  }
+
+  .how-to-play-button strong {
+    font-size: 0.68rem;
+    line-height: 1.2;
+  }
+
+  .how-to-play-button small {
+    color: #aeb3c9;
+    font-size: 0.59rem;
+    line-height: 1.2;
   }
 
   .arena-header .eyebrow {

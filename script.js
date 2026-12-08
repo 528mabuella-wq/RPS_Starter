@@ -3,6 +3,8 @@ let playerName = "";
 let accountIsAuthenticated = false;
 let guestNameChosen = false;
 const instructionsDialog = document.getElementById('instructionsDialog');
+const firstTimeWelcome = document.getElementById('firstTimeWelcome');
+const howToPlayButton = document.getElementById('howToPlayButton');
 const playModeDialog = document.getElementById('playModeDialog');
 const playComputerOption = document.getElementById('playComputerOption');
 const playPublicOption = document.getElementById('playPublicOption');
@@ -20,9 +22,20 @@ const settingsNameInput = document.getElementById('settingsNameInput');
 const customArtworkOption = document.getElementById('customArtwork');
 const classicArtworkOption = document.getElementById('classicArtwork');
 const battleAnimationsOption = document.getElementById('battleAnimations');
+const firstTimeGuideStorageKey = 'neonArenaHasSeenFirstTimeGuide';
+let isFirstTimeVisitor = false;
+try {
+    isFirstTimeVisitor =
+        window.localStorage.getItem(firstTimeGuideStorageKey) !== 'true';
+} catch (error) {
+    isFirstTimeVisitor = true;
+    console.warn('First-time guide status cannot be saved in this browser.', error);
+}
 let artworkStyle = 'custom';
 let battleAnimations = true;
 let selectedPlayMode = null;
+let initialModeFlowStarted = false;
+let returnToModeAfterGuide = false;
 let publicLobbyMatchId = null;
 let publicPlayerId = null;
 let publicPlayerIsGuest = false;
@@ -81,6 +94,25 @@ nameDialog.addEventListener('close', function () {
 function continueToNameEntry() {
     playModeDialog.showModal();
     playComputerOption.focus();
+}
+
+function openHowToPlayGuide() {
+    firstTimeWelcome.hidden = !isFirstTimeVisitor;
+    if (!instructionsDialog.open) {
+        instructionsDialog.showModal();
+    }
+    document.getElementById('instructionsStart').focus();
+}
+
+function markFirstTimeGuideSeen() {
+    if (!isFirstTimeVisitor) return;
+    isFirstTimeVisitor = false;
+    firstTimeWelcome.hidden = true;
+    try {
+        window.localStorage.setItem(firstTimeGuideStorageKey, 'true');
+    } catch (error) {
+        console.warn('First-time guide status could not be saved in this browser.', error);
+    }
 }
 
 function configurePlayMode(mode) {
@@ -194,10 +226,31 @@ document.getElementById('instructionsSkip').addEventListener('click', function (
     instructionsDialog.close();
 });
 
-instructionsDialog.addEventListener('close', continueToNameEntry);
+howToPlayButton.addEventListener('click', function () {
+    if (!initialModeFlowStarted) {
+        initialModeFlowStarted = true;
+        returnToModeAfterGuide = true;
+    }
+    openHowToPlayGuide();
+});
+
+instructionsDialog.addEventListener('close', function () {
+    markFirstTimeGuideSeen();
+    if (returnToModeAfterGuide) {
+        returnToModeAfterGuide = false;
+        continueToNameEntry();
+    }
+});
+
 window.setTimeout(function () {
-    instructionsDialog.showModal();
-    document.getElementById('instructionsStart').focus();
+    if (initialModeFlowStarted) return;
+    initialModeFlowStarted = true;
+    if (isFirstTimeVisitor) {
+        returnToModeAfterGuide = true;
+        openHowToPlayGuide();
+    } else {
+        continueToNameEntry();
+    }
 }, 3000);
 
 document.getElementById('settingsButton').addEventListener('click', function () {
