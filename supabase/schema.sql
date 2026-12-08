@@ -154,6 +154,198 @@ begin
 end;
 $$;
 
+create table if not exists public.daily_reward_catalog (
+  day_number smallint primary key check (day_number between 1 and 30),
+  reward_amount integer not null check (reward_amount > 0)
+);
+
+alter table public.daily_reward_catalog enable row level security;
+revoke all on table public.daily_reward_catalog from anon, authenticated;
+grant select on table public.daily_reward_catalog to anon, authenticated;
+
+drop policy if exists "Daily reward catalog is public" on public.daily_reward_catalog;
+create policy "Daily reward catalog is public"
+  on public.daily_reward_catalog
+  for select
+  using (true);
+
+insert into public.daily_reward_catalog (day_number, reward_amount)
+values
+  (1, 50), (2, 75), (3, 100), (4, 125), (5, 150), (6, 175), (7, 300),
+  (8, 100), (9, 125), (10, 150), (11, 175), (12, 200), (13, 225), (14, 450),
+  (15, 150), (16, 175), (17, 200), (18, 225), (19, 250), (20, 275), (21, 600),
+  (22, 200), (23, 225), (24, 250), (25, 275), (26, 300), (27, 325), (28, 800),
+  (29, 350), (30, 1000)
+on conflict (day_number) do update
+set reward_amount = excluded.reward_amount;
+
+create table if not exists public.daily_reward_progress (
+  player_id uuid primary key references auth.users (id) on delete cascade,
+  cycle_number integer not null default 1 check (cycle_number > 0),
+  last_claimed_day smallint check (last_claimed_day between 1 and 30),
+  last_claimed_at timestamptz,
+  check ((last_claimed_day is null) = (last_claimed_at is null))
+);
+
+alter table public.daily_reward_progress enable row level security;
+revoke all on table public.daily_reward_progress from public, anon, authenticated;
+
+create or replace function public.get_daily_reward_status()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_player_id uuid := auth.uid();
+  v_progress public.daily_reward_progress%rowtype;
+  v_now timestamptz := now();
+  v_day_to_claim smallint := 1;
+  v_last_claimed_day smallint := 0;
+  v_cycle_number integer := 1;
+  v_reward_amount integer;
+  v_next_claim_at timestamptz;
+  v_is_ready boolean := true;
+  v_cycle_complete boolean := false;
+begin
+  if v_player_id is null then
+    raise exception 'You must be signed in to view daily rewards';
+  end if;
+
+  select * into v_progress
+  from public.daily_reward_progress
+  where player_id = v_player_id;
+
+  if found then
+    v_next_claim_at := v_progress.last_claimed_at + interval '24 hours';
+    v_is_ready := v_next_claim_at is null or v_next_claim_at <= v_now;
+    v_day_to_claim := case
+      when v_progress.last_claimed_day = 30 then 1
+      else coalesce(v_progress.last_claimed_day, 0) + 1
+    end;
+    v_cycle_number := v_progress.cycle_number +
+      case when v_progress.last_claimed_day = 30 then 1 else 0 end;
+
+    if v_progress.last_claimed_day = 30 and not v_is_ready then
+      v_last_claimed_day := 30;
+      v_cycle_complete := true;
+    elsif v_progress.last_claimed_day = 30 then
+      v_last_claimed_day := 0;
+    else
+      v_last_claimed_day := coalesce(v_progress.last_claimed_day, 0);
+    end if;
+  end if;
+
+  select reward_amount into v_reward_amount
+  from public.daily_reward_catalog
+  where day_number = v_day_to_claim;
+  if not found then
+    raise exception 'Daily reward configuration is unavailable';
+  end if;
+
+  return jsonb_build_object(
+    'day_to_claim', v_day_to_claim,
+    'reward_amount', v_reward_amount,
+    'last_claimed_day', v_last_claimed_day,
+    'cycle_number', v_cycle_number,
+    'next_claim_at', v_next_claim_at,
+    'is_ready', v_is_ready,
+    'cycle_complete', v_cycle_complete,
+    'server_now', v_now
+  );
+end;
+$$;
+
+revoke all on function public.get_daily_reward_status() from public, anon;
+grant execute on function public.get_daily_reward_status() to authenticated;
+
+create or replace function public.claim_daily_reward()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_player_id uuid := auth.uid();
+  v_progress public.daily_reward_progress%rowtype;
+  v_now timestamptz := now();
+  v_next_claim_at timestamptz;
+  v_day_to_claim smallint;
+  v_cycle_number integer;
+  v_reward_amount integer;
+  v_balance integer;
+begin
+  if v_player_id is null then
+    raise exception 'You must be signed in to claim daily rewards';
+  end if;
+
+  insert into public.daily_reward_progress (player_id)
+  values (v_player_id)
+  on conflict (player_id) do nothing;
+
+  select * into v_progress
+  from public.daily_reward_progress
+  where player_id = v_player_id
+  for update;
+
+  v_next_claim_at := v_progress.last_claimed_at + interval '24 hours';
+  if v_next_claim_at is not null and v_next_claim_at > v_now then
+    raise exception 'Your next daily reward unlocks at %', v_next_claim_at;
+  end if;
+
+  v_day_to_claim := case
+    when v_progress.last_claimed_day = 30 then 1
+    else coalesce(v_progress.last_claimed_day, 0) + 1
+  end;
+  v_cycle_number := v_progress.cycle_number +
+    case when v_progress.last_claimed_day = 30 then 1 else 0 end;
+
+  select reward_amount into v_reward_amount
+  from public.daily_reward_catalog
+  where day_number = v_day_to_claim;
+  if not found then
+    raise exception 'Daily reward configuration is unavailable';
+  end if;
+
+  update public.profiles
+  set carmichaels = carmichaels + v_reward_amount
+  where id = v_player_id
+  returning carmichaels into v_balance;
+  if not found then
+    raise exception 'Player profile not found';
+  end if;
+
+  update public.daily_reward_progress
+  set cycle_number = v_cycle_number,
+      last_claimed_day = v_day_to_claim,
+      last_claimed_at = v_now
+  where player_id = v_player_id;
+
+  insert into public.carmichaels_transactions (
+    player_id, amount, balance_after, transaction_type, note
+  )
+  values (
+    v_player_id,
+    v_reward_amount,
+    v_balance,
+    'daily_reward',
+    format('Daily reward Day %s of 30', v_day_to_claim)
+  );
+
+  return jsonb_build_object(
+    'day_number', v_day_to_claim,
+    'reward_amount', v_reward_amount,
+    'balance_after', v_balance,
+    'cycle_number', v_cycle_number,
+    'next_claim_at', v_now + interval '24 hours'
+  );
+end;
+$$;
+
+revoke all on function public.claim_daily_reward() from public, anon;
+grant execute on function public.claim_daily_reward() to authenticated;
+
 revoke all on function public.apply_carmichaels_transaction(integer, text, text)
 from public, anon;
 grant execute on function public.apply_carmichaels_transaction(integer, text, text)

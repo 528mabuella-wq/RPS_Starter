@@ -310,6 +310,29 @@
     </section>
   </dialog>
 
+  <dialog class="daily-rewards-dialog" id="dailyRewardsDialog" aria-labelledby="dailyRewardsTitle">
+    <section class="daily-rewards-panel">
+      <header class="daily-rewards-heading">
+        <div>
+          <p class="eyebrow">30-DAY CLAIM TRACK</p>
+          <h2 id="dailyRewardsTitle">Daily rewards</h2>
+        </div>
+        <button class="settings-close" id="dailyRewardsClose" type="button" aria-label="Close daily rewards">×</button>
+      </header>
+      <p class="daily-rewards-cycle" id="dailyRewardsCycle">Sign in to start your reward track.</p>
+      <p class="daily-rewards-status" id="dailyRewardsStatus"></p>
+      <p class="daily-rewards-message" id="dailyRewardsMessage" role="status" aria-live="polite"></p>
+      <div class="daily-rewards-grid" id="dailyRewardsGrid" aria-label="30-day reward track"></div>
+      <footer class="daily-rewards-footer">
+        <p>Claim once every 24 hours. Missed days keep your progress. After Day 30, a new track starts after the next 24-hour wait.</p>
+        <div>
+          <button class="daily-rewards-sign-in" id="dailyRewardsSignIn" type="button" hidden>Sign in to claim</button>
+          <button class="daily-rewards-claim" id="dailyRewardsClaim" type="button" disabled>Loading rewards…</button>
+        </div>
+      </footer>
+    </section>
+  </dialog>
+
   <dialog class="settings-dialog" id="settingsDialog" aria-labelledby="settingsDialogTitle">
     <form class="settings-form" id="settingsForm" method="dialog">
       <div class="settings-form-heading">
@@ -494,6 +517,21 @@
           <div class="arena-stamp"><span>FORMAT</span><strong>BO5</strong></div>
         </div>
       </header>
+
+      <div class="daily-reward-entry">
+        <button class="daily-reward-button" id="dailyRewardButton" type="button" aria-haspopup="dialog" aria-controls="dailyRewardsDialog">
+          <span class="daily-reward-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M3 8h18v4H3V8Zm2 5h14v8H5v-8Zm7-5v13M12 8H8.5a2.5 2.5 0 1 1 2.2-3.7L12 8Zm0 0h3.5a2.5 2.5 0 1 0-2.2-3.7L12 8Z" />
+            </svg>
+          </span>
+          <span class="daily-reward-copy">
+            <strong id="dailyRewardButtonTitle">Daily rewards</strong>
+            <small id="dailyRewardButtonStatus">Sign in to start a 30-day reward track.</small>
+          </span>
+          <span class="daily-reward-badge" id="dailyRewardReadyBadge">SIGN IN</span>
+        </button>
+      </div>
 
       <section class="active-boost-hud" id="activeBoostHud" aria-label="Active boosts" hidden></section>
 

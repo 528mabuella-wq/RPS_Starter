@@ -122,6 +122,14 @@ Rerun [`supabase/schema.sql`](./supabase/schema.sql) to create the private
 counts, wins, losses, ties, match history, owned cosmetics, and equipped
 cosmetics from the existing profile, matches, and inventory tables.
 
+## Daily reward track
+
+Rerun [`supabase/schema.sql`](./supabase/schema.sql) to add the authenticated
+30-day Carmichaels reward track. Players can claim one reward every 24 hours;
+missing a day pauses progress without resetting it. After Day 30, the next
+24-hour wait starts a new cycle. Claim timing and wallet credit are enforced
+atomically by the database, and the game displays a ready-to-claim indicator.
+
 ## Run and verify locally
 
 Serve the project over HTTP (ES modules do not work when opening the HTML file

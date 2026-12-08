@@ -15,6 +15,7 @@ const signUpForm = document.getElementById('signUpForm');
 const profileForm = document.getElementById('profileForm');
 const marketplaceDialog = document.getElementById('marketplaceDialog');
 const storageDialog = document.getElementById('storageDialog');
+const dailyRewardsDialog = document.getElementById('dailyRewardsDialog');
 const recoveryDialog = document.getElementById('recoveryDialog');
 const marketplaceGrid = document.getElementById('marketplaceGrid');
 const marketplaceMessage = document.getElementById('marketplaceMessage');
@@ -22,6 +23,16 @@ const storageGrid = document.getElementById('storageGrid');
 const storageMessage = document.getElementById('storageMessage');
 const storageActiveBoosts = document.getElementById('storageActiveBoosts');
 const activeBoostHud = document.getElementById('activeBoostHud');
+const dailyRewardButton = document.getElementById('dailyRewardButton');
+const dailyRewardButtonTitle = document.getElementById('dailyRewardButtonTitle');
+const dailyRewardButtonStatus = document.getElementById('dailyRewardButtonStatus');
+const dailyRewardReadyBadge = document.getElementById('dailyRewardReadyBadge');
+const dailyRewardsCycle = document.getElementById('dailyRewardsCycle');
+const dailyRewardsStatus = document.getElementById('dailyRewardsStatus');
+const dailyRewardsMessage = document.getElementById('dailyRewardsMessage');
+const dailyRewardsGrid = document.getElementById('dailyRewardsGrid');
+const dailyRewardsClaim = document.getElementById('dailyRewardsClaim');
+const dailyRewardsSignIn = document.getElementById('dailyRewardsSignIn');
 const recoveryBalance = document.getElementById('recoveryBalance');
 const recoveryCoin = document.getElementById('recoveryCoin');
 const recoveryCoinSide = document.getElementById('recoveryCoinSide');
@@ -69,6 +80,11 @@ let storageCategory = 'cosmetics';
 let boostTimer = null;
 let activeBoostHudTimer = null;
 let boostExpiryRefreshPending = false;
+let dailyRewardTrack = [];
+let dailyRewardStatus = null;
+let dailyRewardTimer = null;
+let dailyRewardClockOffset = 0;
+let dailyRewardStatusError = false;
 let recoveryCountdownTimer = null;
 let publicGuestToken = null;
 
@@ -84,12 +100,18 @@ function setMessage(message, type = '') {
 }
 
 function setAccountState(user) {
-    if (currentUser?.id !== user?.id && user) {
+    const changedUser = currentUser?.id !== user?.id;
+    if (changedUser && user) {
         playerBoosts = [];
         activeBoosts = [];
+        dailyRewardStatus = null;
+        dailyRewardStatusError = false;
         renderActiveBoostHud();
     }
     currentUser = user;
+    if (changedUser && user) {
+        renderDailyRewards();
+    }
     accountSignedOut.hidden = Boolean(user);
     accountSignedIn.hidden = !user;
 
@@ -101,7 +123,12 @@ function setAccountState(user) {
         equippedBanner = null;
         playerBoosts = [];
         activeBoosts = [];
+        dailyRewardStatus = null;
+        dailyRewardClockOffset = 0;
+        dailyRewardStatusError = false;
+        setDailyRewardMessage('');
         renderActiveBoostHud();
+        renderDailyRewards();
         accountBalance.textContent = '1000';
         updateMarketplaceBalance(1000);
         transactionList.innerHTML = '<p class="transaction-empty">Sign in to view transactions.</p>';
@@ -132,6 +159,242 @@ function updateMarketplaceBalance(value) {
     if (marketplaceBalance) {
         marketplaceBalance.textContent = formatCarmichaels(value);
     }
+}
+
+function setDailyRewardMessage(message, type = '') {
+    dailyRewardsMessage.textContent = message;
+    dailyRewardsMessage.className =
+        `daily-rewards-message${type ? ` is-${type}` : ''}`;
+}
+
+function formatDailyRewardCountdown(milliseconds) {
+    const seconds = Math.max(0, Math.floor(milliseconds / 1000));
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const remainingSeconds = seconds % 60;
+    return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(remainingSeconds).padStart(2, '0')}`;
+}
+
+function updateDailyRewardCountdown() {
+    if (dailyRewardTimer) {
+        window.clearInterval(dailyRewardTimer);
+        dailyRewardTimer = null;
+    }
+
+    const update = () => {
+        if (!currentUser) {
+            dailyRewardButtonTitle.textContent = 'Daily rewards';
+            dailyRewardButtonStatus.textContent = 'Sign in to start a 30-day reward track.';
+            dailyRewardReadyBadge.textContent = 'SIGN IN';
+            dailyRewardButton.classList.remove('is-ready');
+            dailyRewardsStatus.textContent = 'Sign in to claim rewards and save your progress.';
+            dailyRewardsClaim.hidden = true;
+            dailyRewardsSignIn.hidden = false;
+            return;
+        }
+
+        dailyRewardsClaim.hidden = false;
+        dailyRewardsSignIn.hidden = true;
+        if (!dailyRewardStatus) {
+            if (dailyRewardStatusError) {
+                dailyRewardButtonTitle.textContent = 'Daily rewards';
+                dailyRewardButtonStatus.textContent = 'Status unavailable. Tap to retry.';
+                dailyRewardReadyBadge.textContent = 'RETRY';
+                dailyRewardReadyBadge.hidden = false;
+                dailyRewardButton.classList.remove('is-ready');
+                dailyRewardsStatus.textContent = 'Your reward status could not be loaded.';
+                dailyRewardsClaim.disabled = true;
+                dailyRewardsClaim.textContent = 'Rewards unavailable';
+                return;
+            }
+            dailyRewardButtonTitle.textContent = 'Daily rewards';
+            dailyRewardButtonStatus.textContent = 'Loading your reward status…';
+            dailyRewardReadyBadge.textContent = '…';
+            dailyRewardReadyBadge.hidden = false;
+            dailyRewardButton.classList.remove('is-ready');
+            dailyRewardsStatus.textContent = 'Loading your reward track…';
+            dailyRewardsClaim.disabled = true;
+            dailyRewardsClaim.textContent = 'Loading rewards…';
+            return;
+        }
+
+        const day = Number(dailyRewardStatus.day_to_claim);
+        const reward = Number(dailyRewardStatus.reward_amount);
+        const ready = Boolean(dailyRewardStatus.is_ready);
+        const cycle = Number(dailyRewardStatus.cycle_number);
+        const cycleComplete = Boolean(dailyRewardStatus.cycle_complete);
+        const nextClaimAt = dailyRewardStatus.next_claim_at
+            ? new Date(dailyRewardStatus.next_claim_at).getTime()
+            : null;
+        const remaining = nextClaimAt === null
+            ? 0
+            : nextClaimAt - (Date.now() + dailyRewardClockOffset);
+        const countdown = formatDailyRewardCountdown(remaining);
+
+        if (ready) {
+            dailyRewardButtonTitle.textContent = 'Daily reward ready';
+            dailyRewardButtonStatus.textContent =
+                `Day ${day} · ${formatCarmichaels(reward)} Carmichaels waiting`;
+            dailyRewardReadyBadge.textContent = 'READY';
+            dailyRewardButton.classList.add('is-ready');
+            dailyRewardsStatus.textContent =
+                `Day ${day} is ready. Claim ${formatCarmichaels(reward)} Carmichaels.`;
+            dailyRewardsClaim.disabled = dailyRewardTrack.length !== 30;
+            dailyRewardsClaim.textContent = `Claim Day ${day} · ${formatCarmichaels(reward)} C`;
+        } else if (cycleComplete) {
+            dailyRewardButtonTitle.textContent = 'Track complete';
+            dailyRewardButtonStatus.textContent = `Next track in ${countdown}`;
+            dailyRewardReadyBadge.textContent = 'DONE';
+            dailyRewardButton.classList.remove('is-ready');
+            dailyRewardsStatus.textContent =
+                `All 30 days claimed. Cycle ${cycle} starts in ${countdown}.`;
+            dailyRewardsClaim.disabled = true;
+            dailyRewardsClaim.textContent = `Next cycle in ${countdown}`;
+        } else {
+            dailyRewardButtonTitle.textContent = 'Daily rewards';
+            dailyRewardButtonStatus.textContent = `Day ${day} unlocks in ${countdown}`;
+            dailyRewardReadyBadge.textContent = 'LOCKED';
+            dailyRewardButton.classList.remove('is-ready');
+            dailyRewardsStatus.textContent =
+                `Day ${day} unlocks in ${countdown}.`;
+            dailyRewardsClaim.disabled = true;
+            dailyRewardsClaim.textContent = `Next reward in ${countdown}`;
+        }
+
+        dailyRewardReadyBadge.hidden = false;
+        if (!ready && nextClaimAt !== null && remaining <= 0) {
+            dailyRewardsStatus.textContent = 'Checking reward availability…';
+            if (dailyRewardTimer) {
+                window.clearInterval(dailyRewardTimer);
+                dailyRewardTimer = null;
+            }
+            void loadDailyRewardStatus(currentUser);
+        }
+    };
+
+    update();
+    if (currentUser && dailyRewardStatus && !dailyRewardStatus.is_ready) {
+        dailyRewardTimer = window.setInterval(update, 1000);
+    }
+}
+
+function renderDailyRewardTrack() {
+    dailyRewardsGrid.replaceChildren();
+    if (!dailyRewardTrack.length) {
+        const empty = document.createElement('p');
+        empty.className = 'daily-rewards-empty';
+        empty.textContent = 'The reward track is unavailable.';
+        dailyRewardsGrid.appendChild(empty);
+        return;
+    }
+
+    dailyRewardTrack.forEach((reward) => {
+        const day = Number(reward.day_number);
+        const amount = Number(reward.reward_amount);
+        const status = dailyRewardStatus;
+        const claimed = Boolean(
+            currentUser &&
+            status &&
+            day <= Number(status.last_claimed_day)
+        );
+        const isCurrentDay = Boolean(
+            currentUser && status && day === Number(status.day_to_claim)
+        );
+        const isReady = isCurrentDay && Boolean(status.is_ready);
+        const stateLabel = !currentUser
+            ? 'SIGN IN'
+            : claimed
+                ? 'CLAIMED'
+                : isReady
+                    ? 'READY'
+                    : isCurrentDay
+                        ? 'NEXT'
+                        : 'LOCKED';
+        const card = document.createElement('article');
+        card.className = `daily-reward-day${claimed ? ' is-claimed' : ''}${isReady ? ' is-ready' : ''}`;
+        card.setAttribute(
+            'aria-label',
+            `Day ${day}: ${formatCarmichaels(amount)} Carmichaels, ${stateLabel.toLowerCase()}`
+        );
+        card.innerHTML =
+            `<span>DAY ${day}</span>` +
+            `<strong>${formatCarmichaels(amount)} C</strong>` +
+            `<small>${stateLabel}</small>`;
+        dailyRewardsGrid.appendChild(card);
+    });
+}
+
+function renderDailyRewards() {
+    if (!currentUser) {
+        dailyRewardsCycle.textContent = 'Sign in to start your reward track.';
+    } else if (!dailyRewardStatus) {
+        dailyRewardsCycle.textContent = 'Your 30-day Carmichaels track';
+    } else if (dailyRewardStatus.cycle_complete) {
+        dailyRewardsCycle.textContent =
+            `Cycle ${Number(dailyRewardStatus.cycle_number) - 1} complete · Cycle ${dailyRewardStatus.cycle_number} next`;
+    } else {
+        dailyRewardsCycle.textContent =
+            `Cycle ${dailyRewardStatus.cycle_number} · Day ${dailyRewardStatus.day_to_claim} of 30`;
+    }
+    renderDailyRewardTrack();
+    updateDailyRewardCountdown();
+}
+
+async function loadDailyRewardCatalog() {
+    let data;
+    let error;
+    try {
+        ({ data, error } = await supabaseClient
+            .from('daily_reward_catalog')
+            .select('day_number, reward_amount')
+            .order('day_number', { ascending: true }));
+    } catch (requestError) {
+        error = requestError;
+    }
+    if (error) {
+        console.error('Unable to load daily reward catalog.', error);
+        setDailyRewardMessage('Daily rewards could not be loaded.', 'error');
+        renderDailyRewards();
+        return;
+    }
+    dailyRewardTrack = data || [];
+    renderDailyRewards();
+}
+
+async function loadDailyRewardStatus(user) {
+    if (!user) {
+        dailyRewardStatus = null;
+        dailyRewardStatusError = false;
+        renderDailyRewards();
+        return;
+    }
+
+    if (currentUser?.id !== user.id) return;
+    dailyRewardStatus = null;
+    dailyRewardStatusError = false;
+    renderDailyRewards();
+    let data;
+    let error;
+    try {
+        ({ data, error } = await supabaseClient.rpc('get_daily_reward_status'));
+    } catch (requestError) {
+        error = requestError;
+    }
+    if (currentUser?.id !== user.id) return;
+    if (error) {
+        console.error('Unable to load daily reward status.', error);
+        dailyRewardStatus = null;
+        dailyRewardStatusError = true;
+        setDailyRewardMessage('Your daily reward status could not be loaded.', 'error');
+        renderDailyRewards();
+        return;
+    }
+    dailyRewardStatus = data;
+    dailyRewardStatusError = false;
+    dailyRewardClockOffset = data?.server_now
+        ? new Date(data.server_now).getTime() - Date.now()
+        : 0;
+    renderDailyRewards();
 }
 
 async function loadTransactions(user) {
@@ -731,6 +994,7 @@ async function loadProfile(user) {
         await loadMarketplace(user);
         await loadPlayerProfileSections(user);
         await loadPlayerBoosts(user);
+        await loadDailyRewardStatus(user);
         await loadLeaderboard();
         applyEquippedCosmetics();
     } catch (error) {
@@ -1314,6 +1578,67 @@ document.getElementById('marketplaceClose').addEventListener('click', function (
     marketplaceDialog.close();
 });
 
+dailyRewardButton.addEventListener('click', async function () {
+    dailyRewardsDialog.showModal();
+    setDailyRewardMessage('');
+    if (!dailyRewardTrack.length) {
+        await loadDailyRewardCatalog();
+    }
+    if (currentUser) {
+        await loadDailyRewardStatus(currentUser);
+    } else {
+        renderDailyRewards();
+    }
+});
+
+document.getElementById('dailyRewardsClose').addEventListener('click', function () {
+    dailyRewardsDialog.close();
+});
+
+dailyRewardsSignIn.addEventListener('click', function () {
+    dailyRewardsDialog.close();
+    accountDialog.showModal();
+});
+
+dailyRewardsClaim.addEventListener('click', async function () {
+    if (!currentUser || !dailyRewardStatus?.is_ready) {
+        setDailyRewardMessage('Your next daily reward is not ready to claim yet.', 'error');
+        return;
+    }
+
+    const claimingUser = currentUser;
+    dailyRewardsClaim.disabled = true;
+    dailyRewardsClaim.textContent = 'Claiming…';
+    try {
+        const { data, error } = await supabaseClient.rpc('claim_daily_reward');
+        if (error) throw error;
+        if (currentUser?.id !== claimingUser.id) return;
+
+        setDailyRewardMessage(
+            `Day ${data.day_number} claimed! You earned ${formatCarmichaels(data.reward_amount)} Carmichaels.`,
+            'success'
+        );
+        try {
+            await window.refreshCarmichaels();
+        } catch (error) {
+            console.error('Daily reward was claimed, but the wallet display could not refresh.', error);
+            setDailyRewardMessage(
+                'Reward claimed, but the wallet display could not refresh. Try reopening your account.',
+                'error'
+            );
+        }
+        await loadDailyRewardStatus(claimingUser);
+    } catch (error) {
+        console.error('Daily reward claim failed.', error);
+        setDailyRewardMessage(error.message || 'The daily reward could not be claimed.', 'error');
+        if (currentUser?.id === claimingUser.id) {
+            await loadDailyRewardStatus(claimingUser);
+        }
+    } finally {
+        renderDailyRewards();
+    }
+});
+
 themesTab.addEventListener('click', function () {
     marketplaceCategory = 'theme';
     featuredTab.setAttribute('aria-selected', 'false');
@@ -1519,6 +1844,7 @@ if (!config?.url || !config.publishableKey) {
     try {
         supabaseClient = createClient(config.url, config.publishableKey);
         window.setTimeout(() => loadMarketplace(null), 0);
+        window.setTimeout(() => loadDailyRewardCatalog(), 0);
         supabaseClient.auth.onAuthStateChange((_event, session) => {
             const user = session?.user ?? null;
             setAccountState(user);
