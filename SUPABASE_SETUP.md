@@ -76,11 +76,12 @@ the timed Luck/Money boost catalog. Boost purchases are stored separately from
 cosmetics. Activate a boost from Storage to start its timer; one Luck and one
 Money boost may be active at a time.
 
-Luck boosts increase the player's round-win chance from 1/3 to 1/2 for the
-active duration. Money boosts make a single-player Best of 5 win pay 3x the wager instead of 2x.
-In public matches, a Money boost adds another copy of the winner's stake to the
-match payout. Boosts include quick-session, overtime, and marathon options,
-with distinct prices, rarities, and durations from 15 minutes to 24 hours.
+Luck boosts increase the player's round-win chance from 1/3 to the percentage
+shown on the item, in solo matches against the computer only. Money boosts use
+the item's configured multiplier for wagered solo wins; in public matches,
+they add the configured extra stake multiplier to the winner's payout. Boosts
+include quick-session, overtime, and marathon options, with distinct prices,
+rarities, and durations from 15 minutes to 24 hours.
 
 The catalog also includes a limited-time Victory Warranty banner. It appears
 for 30 days from the first schema run that adds it; rerunning the schema does

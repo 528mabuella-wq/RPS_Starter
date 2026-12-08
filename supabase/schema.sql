@@ -1183,6 +1183,7 @@ declare
   v_player_two_score integer;
   v_winner_is_player_one boolean;
   v_multiplier integer := 2;
+  v_boost_multiplier integer;
   v_winner_wager integer;
   v_payout integer;
   v_winner_balance integer;
@@ -1286,24 +1287,25 @@ begin
   where id = p_match_id;
 
   if v_player_one_score >= 3 or v_player_two_score >= 3 then
-    if v_winner_is_player_one and not v_match.player_one_is_guest and exists (
-      select 1
+    if v_winner_is_player_one and not v_match.player_one_is_guest then
+      select max(item.boost_value)::integer
+      into v_boost_multiplier
       from public.player_boost_inventory inventory
       join public.marketplace_items item on item.id = inventory.item_id
       where inventory.player_id = v_match.player_one_id
         and item.boost_type = 'money'
-        and inventory.expires_at > now()
-    ) then
-      v_multiplier := 3;
-    elsif not v_winner_is_player_one and not v_match.player_two_is_guest and exists (
-      select 1
+        and inventory.expires_at > now();
+    elsif not v_winner_is_player_one and not v_match.player_two_is_guest then
+      select max(item.boost_value)::integer
+      into v_boost_multiplier
       from public.player_boost_inventory inventory
       join public.marketplace_items item on item.id = inventory.item_id
       where inventory.player_id = v_match.player_two_id
         and item.boost_type = 'money'
-        and inventory.expires_at > now()
-    ) then
-      v_multiplier := 3;
+        and inventory.expires_at > now();
+    end if;
+    if v_boost_multiplier is not null then
+      v_multiplier := greatest(2, v_boost_multiplier);
     end if;
     v_winner_wager := case
       when v_winner_is_player_one then v_match.wager
@@ -1311,7 +1313,7 @@ begin
     end;
     v_payout := v_match.wager +
       coalesce(v_match.player_two_wager, v_match.wager) +
-      case when v_multiplier = 3 then v_winner_wager else 0 end;
+      (v_multiplier - 2) * v_winner_wager;
 
     if v_winner_is_player_one then
       if v_match.player_one_is_guest then
@@ -1329,7 +1331,7 @@ begin
         )
         values (
           v_match.player_one_id, v_payout, v_winner_balance,
-          case when v_multiplier = 3 then 'public_match_win_money_boost' else 'public_match_win' end,
+          case when v_multiplier > 2 then 'public_match_win_money_boost' else 'public_match_win' end,
           'Public lobby match winnings'
         );
       end if;
@@ -1349,7 +1351,7 @@ begin
         )
         values (
           v_match.player_two_id, v_payout, v_winner_balance,
-          case when v_multiplier = 3 then 'public_match_win_money_boost' else 'public_match_win' end,
+          case when v_multiplier > 2 then 'public_match_win_money_boost' else 'public_match_win' end,
           'Public lobby match winnings'
         );
       end if;
@@ -1912,6 +1914,27 @@ alter table public.marketplace_items
   add column if not exists duration_seconds integer,
   add column if not exists boost_value numeric;
 
+alter table public.marketplace_items
+  drop constraint if exists marketplace_items_boost_configuration_check;
+
+alter table public.marketplace_items
+  add constraint marketplace_items_boost_configuration_check
+  check (
+    (item_type <> 'boost'
+      and boost_type is null
+      and duration_seconds is null
+      and boost_value is null)
+    or (item_type = 'boost'
+      and boost_type in ('luck', 'money')
+      and duration_seconds is not null
+      and duration_seconds > 0
+      and boost_value is not null
+      and (
+        (boost_type = 'luck' and boost_value > (1::numeric / 3) and boost_value <= 0.75)
+        or (boost_type = 'money' and boost_value > 2 and boost_value <= 5 and boost_value = trunc(boost_value))
+      ))
+  );
+
 create table if not exists public.player_boost_inventory (
   id uuid primary key default gen_random_uuid(),
   player_id uuid not null references auth.users (id) on delete cascade,
@@ -2157,6 +2180,7 @@ declare
   v_payout integer := 0;
   v_balance integer;
   v_money_multiplier integer := 2;
+  v_boost_multiplier integer;
 begin
   if v_player_id is null then
     raise exception 'You must be signed in';
@@ -2178,15 +2202,15 @@ begin
   end if;
 
   if p_result = 'win' then
-    if exists (
-      select 1
-      from public.player_boost_inventory active_boost
-      join public.marketplace_items item on item.id = active_boost.item_id
-      where active_boost.player_id = v_player_id
-        and item.boost_type = 'money'
-        and active_boost.expires_at > now()
-    ) then
-      v_money_multiplier := 3;
+    select max(item.boost_value)::integer
+    into v_boost_multiplier
+    from public.player_boost_inventory active_boost
+    join public.marketplace_items item on item.id = active_boost.item_id
+    where active_boost.player_id = v_player_id
+      and item.boost_type = 'money'
+      and active_boost.expires_at > now();
+    if v_boost_multiplier is not null then
+      v_money_multiplier := greatest(2, v_boost_multiplier);
     end if;
     v_payout := v_match.wager * v_money_multiplier;
   elsif p_result = 'tie' then

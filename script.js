@@ -1005,13 +1005,16 @@ async function playRound(playerChoice){
         }
     }
 
-    const luckActive = activeBoosts.some((boost) => boost.boost_type === 'luck');
+    const luckBoost = activeBoosts.find((boost) => boost.boost_type === 'luck');
+    const luckWinChance = Number(luckBoost?.boost_value);
+    const luckActive = Boolean(luckBoost) && luckWinChance > 1 / 3;
     let computerChoice;
     if (luckActive) {
         const roll = Math.random();
-        computerChoice = roll < 0.5
+        const tieThreshold = luckWinChance + (1 - luckWinChance) / 2;
+        computerChoice = roll < luckWinChance
             ? winningChoices[playerChoice]
-            : roll < 0.75
+            : roll < tieThreshold
                 ? playerChoice
                 : Object.keys(winningChoices).find(
                     (choice) => winningChoices[choice] === playerChoice

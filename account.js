@@ -308,7 +308,7 @@ async function loadPlayerBoosts(user) {
     const [{ data, error }, activeResult] = await Promise.all([
         supabaseClient
             .from('player_boost_inventory')
-            .select('id, item_id, purchased_at, activated_at, expires_at, marketplace_items(name, rarity, boost_type, duration_seconds, price, preview_color, preview_accent)')
+            .select('id, item_id, purchased_at, activated_at, expires_at, marketplace_items(name, rarity, boost_type, boost_value, duration_seconds, price, preview_color, preview_accent)')
             .eq('player_id', user.id)
             .order('purchased_at', { ascending: false }),
         supabaseClient.rpc('get_active_player_boosts')
@@ -339,7 +339,7 @@ function renderStorage() {
                 active.className = `active-boost-card boost-${boost.boost_type}`;
                 active.innerHTML =
                     `<span>${boost.boost_type === 'luck' ? 'LUCK ACTIVE' : 'MONEY ACTIVE'}</span>` +
-                    `<strong>${boost.boost_type === 'luck' ? 'Lucky rounds' : '3× win payout'}</strong>` +
+                    `<strong>${escapeHtml(getBoostEffectLabel(boost))}</strong>` +
                     `<small data-expires-at="${escapeHtml(boost.expires_at)}">Active</small>`;
                 storageActiveBoosts.appendChild(active);
             });
@@ -361,9 +361,10 @@ function renderStorage() {
             const card = document.createElement('article');
             card.className = `storage-card rarity-${item.rarity}`;
             card.innerHTML =
-                `<div class="storage-card-mark boost-${item.boost_type}">${item.boost_type === 'luck' ? 'LUCK' : '×3'}</div>` +
+                `<div class="storage-card-mark boost-${item.boost_type}">${item.boost_type === 'luck' ? 'LUCK' : `×${escapeHtml(item.boost_value)}`}</div>` +
                 `<div class="storage-card-copy"><span>${escapeHtml(item.boost_type.toUpperCase())} BOOST · ${formatDuration(item.duration_seconds)}</span>` +
                 `<strong>${escapeHtml(item.name)}</strong>` +
+                `<small>${escapeHtml(getBoostEffectLabel(item))}</small>` +
                 `<small>${boost.activated_at ? active ? 'In use' : 'Expired' : 'Ready to activate'}</small></div>` +
                 `<button type="button" class="storage-action" data-boost-id="${escapeHtml(boost.id)}" ${unavailable ? 'disabled' : ''}>` +
                 `${boost.activated_at ? active ? 'Active' : 'Used' : typeAlreadyActive ? 'Type active' : 'Activate'}</button>`;
@@ -399,6 +400,14 @@ function renderStorage() {
 function formatDuration(seconds) {
     const hours = seconds / 3600;
     return hours >= 1 ? `${hours}h` : `${Math.round(seconds / 60)}m`;
+}
+
+function getBoostEffectLabel(boost) {
+    const boostValue = Number(boost.boost_value);
+    if (boost.boost_type === 'luck') {
+        return `${Math.round(boostValue * 100)}% win chance in solo matches`;
+    }
+    return `${boostValue}× solo payout · +${boostValue - 2}× winner stake in public`;
 }
 
 function updateStorageBoostTimers() {
@@ -580,7 +589,7 @@ function renderMarketplace() {
             `<p class="cosmetic-description">${escapeHtml(description)}</p>` +
             `${availableUntil ? `<p class="cosmetic-limited">LIMITED DROP · ENDS ${escapeHtml(new Date(availableUntil).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }))}</p>` : ''}` +
             `<div class="cosmetic-meta"><strong>${owned ? 'OWNED' : `${formatCarmichaels(item.price)} C`}</strong>` +
-            `<span>${item.item_type === 'boost' ? `${formatDuration(item.duration_seconds)} · ${item.boost_type.toUpperCase()}` : owned ? 'COSMETIC' : 'CARMICHAELS'}</span></div>` +
+            `<span>${item.item_type === 'boost' ? `${formatDuration(item.duration_seconds)} · ${item.boost_type === 'luck' ? `${Math.round(Number(item.boost_value) * 100)}% SOLO WIN` : `${item.boost_value}× PAYOUT`}` : owned ? 'COSMETIC' : 'CARMICHAELS'}</span></div>` +
             `<button type="button" class="cosmetic-action" data-item-id="${escapeHtml(item.id)}">` +
             `${item.item_type === 'boost' ? 'Buy boost' : equipped ? 'Unequip' : owned ? 'Equip' : 'Purchase'}</button>`;
         marketplaceGrid.appendChild(card);
