@@ -13,6 +13,7 @@ const publicLobbyList = document.getElementById('publicLobbyList');
 const publicLobbyListStatus = document.getElementById('publicLobbyListStatus');
 const refreshPublicLobbyButton = document.getElementById('refreshPublicLobby');
 const returnToComputerButton = document.getElementById('returnToComputer');
+const publicLobbyEntryButton = document.getElementById('publicLobbyEntryButton');
 const nameDialog = document.getElementById('nameDialog');
 const nameInput = document.getElementById('nameInput');
 const nameForm = document.getElementById('nameForm');
@@ -212,6 +213,14 @@ playComputerOption.addEventListener('click', function () {
 
 playPublicOption.addEventListener('click', function () {
     playModeDialog.close();
+    configurePlayMode('public');
+    if (!accountIsAuthenticated && !guestNameChosen) {
+        nameDialog.showModal();
+        nameInput.focus();
+    }
+});
+
+publicLobbyEntryButton.addEventListener('click', function () {
     configurePlayMode('public');
     if (!accountIsAuthenticated && !guestNameChosen) {
         nameDialog.showModal();
@@ -1224,6 +1233,8 @@ function updateWagerControls() {
     const wagerField = document.getElementById('wagerField');
     const wagerInput = document.getElementById('wagerInput');
     const startButton = document.getElementById('startMatchButton');
+    publicLobbyEntryButton.hidden =
+        selectedPlayMode !== 'computer' || endlessSelected || matchStarted;
     const modeInputs = document.querySelectorAll('input[name="gameMode"]');
     modeInputs.forEach((input) => {
         input.disabled = matchStarted || publicMode;
