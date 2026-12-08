@@ -1,5 +1,6 @@
 // Collect a player name in the custom entry dialog, with a generic fallback.
 let playerName = "";
+const instructionsDialog = document.getElementById('instructionsDialog');
 const nameDialog = document.getElementById('nameDialog');
 const nameInput = document.getElementById('nameInput');
 const nameForm = document.getElementById('nameForm');
@@ -39,8 +40,24 @@ nameDialog.addEventListener('close', function () {
     }
 });
 
-nameDialog.showModal();
-nameInput.focus();
+function continueToNameEntry() {
+    nameDialog.showModal();
+    nameInput.focus();
+}
+
+document.getElementById('instructionsStart').addEventListener('click', function () {
+    instructionsDialog.close();
+});
+
+document.getElementById('instructionsSkip').addEventListener('click', function () {
+    instructionsDialog.close();
+});
+
+instructionsDialog.addEventListener('close', continueToNameEntry);
+window.setTimeout(function () {
+    instructionsDialog.showModal();
+    document.getElementById('instructionsStart').focus();
+}, 3000);
 
 document.getElementById('settingsButton').addEventListener('click', function () {
     settingsNameInput.value = playerName;
@@ -265,7 +282,7 @@ document.getElementById('resetBtn').addEventListener('click', function () {
     computerWins = 0;
     document.getElementById('playerScore').textContent = playerWins;
     document.getElementById('computerScore').textContent = computerWins;
-    document.getElementById('roundResult').textContent = "Pick rock, paper or scissors to start.";
+    document.getElementById('roundResult').textContent = "Choose one attack above to start your round.";
     playerImage.src = "images/mystery.svg";
     playerImage.alt = "Player choice";
     computerImage.src = "images/mystery.svg";

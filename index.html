@@ -21,6 +21,75 @@
     </div>
   </div>
 
+  <dialog class="instructions-dialog" id="instructionsDialog" aria-labelledby="instructionsTitle">
+    <div class="instructions-page">
+      <header class="instructions-heading">
+        <div class="instructions-brand">
+          <span class="brand-mark" aria-hidden="true">R</span>
+          <span>NEON<span class="brand-accent">/</span>ARENA <span class="instructions-divider">/</span> HOW TO PLAY</span>
+        </div>
+        <span class="instructions-round-tag"><span class="status-dot"></span> QUICK GUIDE</span>
+      </header>
+
+      <main class="instructions-content">
+        <section class="instructions-intro">
+          <p class="eyebrow"><span class="eyebrow-line"></span> THREE MOVES. THREE COUNTERS.</p>
+          <h1 id="instructionsTitle">Know your move.<br><span>Win the round.</span></h1>
+          <p>Pick rock, paper, or scissors at the same time as the computer. Every move beats one and loses to another.</p>
+        </section>
+
+        <section class="rule-grid" aria-label="Which move beats which">
+          <article class="rule-card rule-rock">
+            <div class="rule-card-top"><span>01 / ROCK</span><span class="rule-win-label">BEATS</span></div>
+            <div class="rule-matchup">
+              <img src="images/rock.svg" alt="Rock">
+              <span class="rule-arrow" aria-hidden="true">→</span>
+              <img src="images/scissors.svg" alt="Scissors">
+            </div>
+            <p><strong>Rock crushes scissors.</strong><span>Rock wins this matchup.</span></p>
+          </article>
+          <article class="rule-card rule-paper">
+            <div class="rule-card-top"><span>02 / PAPER</span><span class="rule-win-label">BEATS</span></div>
+            <div class="rule-matchup">
+              <img src="images/paper.svg" alt="Paper">
+              <span class="rule-arrow" aria-hidden="true">→</span>
+              <img src="images/rock.svg" alt="Rock">
+            </div>
+            <p><strong>Paper covers rock.</strong><span>Paper wins this matchup.</span></p>
+          </article>
+          <article class="rule-card rule-scissors">
+            <div class="rule-card-top"><span>03 / SCISSORS</span><span class="rule-win-label">BEATS</span></div>
+            <div class="rule-matchup">
+              <img src="images/scissors.svg" alt="Scissors">
+              <span class="rule-arrow" aria-hidden="true">→</span>
+              <img src="images/paper.svg" alt="Paper">
+            </div>
+            <p><strong>Scissors cut paper.</strong><span>Scissors win this matchup.</span></p>
+          </article>
+        </section>
+
+        <section class="instructions-bottom">
+          <div class="tie-note">
+            <span class="tie-symbol" aria-hidden="true">＝</span>
+            <span><strong>Same move?</strong> It’s a tie—no points awarded.</span>
+          </div>
+          <div class="series-note">
+            <span class="series-note-icon">2</span>
+            <span><strong>Best of 3</strong> — first player to win 2 rounds takes the series.</span>
+          </div>
+        </section>
+      </main>
+
+      <footer class="instructions-footer">
+        <span class="instructions-footer-note">THAT’S THE WHOLE PLAYBOOK.</span>
+        <div class="instructions-actions">
+          <button class="instructions-start" id="instructionsStart" type="button">Got it, let’s play <span aria-hidden="true">↗</span></button>
+          <button class="instructions-skip" id="instructionsSkip" type="button">Skip</button>
+        </div>
+      </footer>
+    </div>
+  </dialog>
+
   <dialog class="name-dialog" id="nameDialog" aria-labelledby="nameDialogTitle">
     <form class="name-form" id="nameForm" method="dialog">
       <div class="name-dialog-topline">
@@ -140,8 +209,9 @@
     <main class="arena-main">
       <header class="arena-header">
         <div>
-          <p class="eyebrow"><span class="eyebrow-line"></span> MATCH IN PROGRESS</p>
-          <h2 class="arena-title">The arena is yours.</h2>
+          <p class="eyebrow"><span class="eyebrow-line"></span> HOW TO PLAY</p>
+          <h2 class="arena-title">Choose your attack</h2>
+          <p class="arena-instructions">Click rock, paper, or scissors below. Then see how your move matches up against the computer.</p>
         </div>
         <div class="arena-header-actions">
           <button class="settings-trigger" id="settingsButton" type="button" aria-label="Open settings" aria-haspopup="dialog" aria-controls="settingsDialog" title="Settings">
@@ -153,7 +223,57 @@
         </div>
       </header>
 
-      <section class="row align-items-center text-center g-3 battle-stage" id="battleStage" aria-label="Current round">
+      <section class="move-selector" id="choiceButtons" aria-labelledby="moveSelectorTitle">
+        <div class="move-selector-heading">
+          <div>
+            <p class="move-step">STEP 1</p>
+            <h3 class="eyebrow" id="moveSelectorTitle">Choose your move</h3>
+          </div>
+          <span class="move-hint">Select one to reveal both moves</span>
+        </div>
+        <div class="row justify-content-center g-3">
+          <div class="col-12 col-sm-4">
+            <button class="btn btn-choice move-rock w-100" id="rockBtn" type="button" aria-label="Choose rock. Rock beats scissors." onclick="playRound('rock')">
+              <span class="move-icon-wrap"><img class="move-icon" src="images/rock.svg" alt=""></span>
+              <span class="move-copy">
+                <span class="move-key">ATTACK 01</span>
+                <span class="move-name">Rock</span>
+                <span class="move-detail">Beats scissors</span>
+              </span>
+              <span class="move-action">Choose <span aria-hidden="true">→</span></span>
+            </button>
+          </div>
+          <div class="col-12 col-sm-4">
+            <button class="btn btn-choice move-paper w-100" id="paperBtn" type="button" aria-label="Choose paper. Paper beats rock." onclick="playRound('paper')">
+              <span class="move-icon-wrap"><img class="move-icon" src="images/paper.svg" alt=""></span>
+              <span class="move-copy">
+                <span class="move-key">ATTACK 02</span>
+                <span class="move-name">Paper</span>
+                <span class="move-detail">Beats rock</span>
+              </span>
+              <span class="move-action">Choose <span aria-hidden="true">→</span></span>
+            </button>
+          </div>
+          <div class="col-12 col-sm-4">
+            <button class="btn btn-choice move-scissors w-100" id="scissorsBtn" type="button" aria-label="Choose scissors. Scissors beat paper." onclick="playRound('scissors')">
+              <span class="move-icon-wrap"><img class="move-icon" src="images/scissors.svg" alt=""></span>
+              <span class="move-copy">
+                <span class="move-key">ATTACK 03</span>
+                <span class="move-name">Scissors</span>
+                <span class="move-detail">Beats paper</span>
+              </span>
+              <span class="move-action">Choose <span aria-hidden="true">→</span></span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <div class="matchup-heading">
+        <span class="matchup-step">STEP 2</span>
+        <span><strong>See the matchup</strong> <span class="matchup-explainer">Your move is revealed against the computer’s move.</span></span>
+      </div>
+
+      <section class="row align-items-center text-center g-3 battle-stage" id="battleStage" aria-label="Your move versus the computer's move">
         <img class="battle-popup-image" src="images/among-us-popup.png" alt="" aria-hidden="true">
         <div class="col-12 col-md-5">
           <div class="choice-card">
@@ -171,56 +291,14 @@
             <span class="fighter-tag fighter-tag-cpu">CPU</span>
             <h2 class="h5">THE MACHINE</h2>
             <img id="computerImg" src="images/mystery.svg" alt="Computer choice">
-            <p class="fighter-caption">OPPONENT MOVE</p>
+            <p class="fighter-caption">COMPUTER'S MOVE</p>
           </div>
         </div>
       </section>
 
-      <p class="round-result text-center" id="roundResult" aria-live="polite">
-        <span class="result-pip" aria-hidden="true"></span> Pick your move to enter the arena.
+      <p class="round-result text-center" id="roundResult" aria-live="polite" aria-atomic="true">
+        <span class="result-pip" aria-hidden="true"></span> Choose one attack above to start your round.
       </p>
-
-      <section class="move-selector" id="choiceButtons" aria-label="Choose your move">
-        <div class="move-selector-heading">
-          <span class="eyebrow">SELECT AN ATTACK</span>
-          <span class="move-hint">Choose wisely</span>
-        </div>
-        <div class="row justify-content-center g-3">
-          <div class="col-12 col-sm-4">
-            <button class="btn btn-choice move-rock w-100" id="rockBtn" type="button" onclick="playRound('rock')">
-              <span class="move-icon-wrap"><img class="move-icon" src="images/rock.svg" alt=""></span>
-              <span class="move-copy">
-                <span class="move-key">MOVE 01</span>
-                <span class="move-name">Rock</span>
-                <span class="move-detail">CRUSHES SCISSORS</span>
-              </span>
-              <span class="move-arrow" aria-hidden="true">↗</span>
-            </button>
-          </div>
-          <div class="col-12 col-sm-4">
-            <button class="btn btn-choice move-paper w-100" id="paperBtn" type="button" onclick="playRound('paper')">
-              <span class="move-icon-wrap"><img class="move-icon" src="images/paper.svg" alt=""></span>
-              <span class="move-copy">
-                <span class="move-key">MOVE 02</span>
-                <span class="move-name">Paper</span>
-                <span class="move-detail">COVERS ROCK</span>
-              </span>
-              <span class="move-arrow" aria-hidden="true">↗</span>
-            </button>
-          </div>
-          <div class="col-12 col-sm-4">
-            <button class="btn btn-choice move-scissors w-100" id="scissorsBtn" type="button" onclick="playRound('scissors')">
-              <span class="move-icon-wrap"><img class="move-icon" src="images/scissors.svg" alt=""></span>
-              <span class="move-copy">
-                <span class="move-key">MOVE 03</span>
-                <span class="move-name">Scissors</span>
-                <span class="move-detail">CUTS PAPER</span>
-              </span>
-              <span class="move-arrow" aria-hidden="true">↗</span>
-            </button>
-          </div>
-        </div>
-      </section>
 
       <section class="win-banner text-center d-none" id="winBanner">
         <p class="eyebrow">MATCH COMPLETE</p>
