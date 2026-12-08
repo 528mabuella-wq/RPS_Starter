@@ -410,6 +410,17 @@ async function loadProfile(user) {
 
 function showAuthError(message, error) {
     console.error(message, error);
+    const errorCode = error?.code || error?.error_code || '';
+    if (errorCode === 'unexpected_failure' ||
+        /database error|saving new user/i.test(error?.message || '') ||
+        /database error|saving new user/i.test(error?.msg || '') ||
+        /database error|saving new user/i.test(String(error))) {
+        setMessage(
+            'Account creation reached Supabase, but the server profile setup failed. An administrator may need to rerun supabase/schema.sql.',
+            'error'
+        );
+        return;
+    }
     setMessage(error instanceof Error ? error.message : message, 'error');
 }
 

@@ -71,16 +71,20 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_display_name text;
 begin
+  v_display_name := coalesce(
+    nullif(left(btrim(coalesce(new.raw_user_meta_data ->> 'display_name', '')), 28), ''),
+    'Player'
+  );
+
   insert into public.profiles (id, display_name)
   values (
     new.id,
-    coalesce(
-      nullif(left(btrim(new.raw_user_meta_data ->> 'display_name'), 28), ''),
-      'Player'
-    ),
-    1000
-  );
+    v_display_name
+  )
+  on conflict (id) do nothing;
   return new;
 end;
 $$;
