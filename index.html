@@ -202,6 +202,10 @@
           <p class="eyebrow">COSMETIC COLLECTION</p>
           <h2 id="marketplaceDialogTitle">Marketplace</h2>
         </div>
+        <div class="marketplace-wallet">
+          <span>YOUR BALANCE</span>
+          <strong><span class="wallet-gem" aria-hidden="true">C</span><b id="marketplaceBalance">1000</b></strong>
+        </div>
         <button class="settings-close" id="marketplaceClose" type="button" aria-label="Close marketplace">×</button>
       </header>
       <p class="marketplace-message" id="marketplaceMessage" role="status" aria-live="polite"></p>
@@ -210,10 +214,30 @@
         <button id="themesTab" type="button" role="tab" aria-selected="true">Themes</button>
         <button id="bannersTab" type="button" role="tab" aria-selected="false">Banners</button>
       </div>
-      <div class="shop-refresh" aria-label="Featured refresh countdown">
-        <span>FEATURED REFRESH</span>
-        <strong id="shopCountdown">--:--:--</strong>
+      <div class="marketplace-toolbar">
+        <label class="marketplace-search" for="marketplaceSearch">
+          <span aria-hidden="true">⌕</span>
+          <input id="marketplaceSearch" type="search" placeholder="Search cosmetics" autocomplete="off">
+        </label>
+        <div class="marketplace-filters" aria-label="Filter marketplace">
+          <button type="button" class="is-active" data-rarity="all">All</button>
+          <button type="button" data-rarity="common">Common</button>
+          <button type="button" data-rarity="rare">Rare</button>
+          <button type="button" data-rarity="epic">Epic</button>
+          <button type="button" data-rarity="legendary">Legendary</button>
+        </div>
       </div>
+      <section class="featured-banner" id="featuredBanner" hidden>
+        <div>
+          <p>DAILY DROP <span>LIVE</span></p>
+          <h3>Limited featured set</h3>
+          <small>Refreshes across all players at midnight UTC</small>
+        </div>
+        <div class="shop-refresh" aria-label="Featured refresh countdown">
+          <span>NEXT DROP</span>
+          <strong id="shopCountdown">--:--:--</strong>
+        </div>
+      </section>
       <div id="marketplaceGrid" class="marketplace-grid" aria-live="polite"></div>
     </section>
   </dialog>

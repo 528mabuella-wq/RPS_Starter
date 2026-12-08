@@ -20,6 +20,9 @@ const themesTab = document.getElementById('themesTab');
 const bannersTab = document.getElementById('bannersTab');
 const featuredTab = document.getElementById('featuredTab');
 const shopCountdown = document.getElementById('shopCountdown');
+const marketplaceBalance = document.getElementById('marketplaceBalance');
+const marketplaceSearch = document.getElementById('marketplaceSearch');
+const featuredBanner = document.getElementById('featuredBanner');
 const profileMatches = document.getElementById('profileMatches');
 const profileWins = document.getElementById('profileWins');
 const profileLosses = document.getElementById('profileLosses');
@@ -35,6 +38,8 @@ let marketplaceItems = [];
 let rotatingItems = [];
 let ownedItemIds = new Set();
 let marketplaceCategory = 'theme';
+let marketplaceRarity = 'all';
+let marketplaceSearchTerm = '';
 let equippedTheme = null;
 let equippedBanner = null;
 
@@ -55,6 +60,7 @@ function setAccountState(user) {
         equippedTheme = null;
         equippedBanner = null;
         accountBalance.textContent = '1000';
+        updateMarketplaceBalance(1000);
         transactionList.innerHTML = '<p class="transaction-empty">Sign in to view transactions.</p>';
         profileMatches.textContent = '0';
         profileWins.textContent = '0';
@@ -75,6 +81,12 @@ function setAccountState(user) {
 
 function formatCarmichaels(value) {
     return Number(value).toLocaleString();
+}
+
+function updateMarketplaceBalance(value) {
+    if (marketplaceBalance) {
+        marketplaceBalance.textContent = formatCarmichaels(value);
+    }
 }
 
 async function loadTransactions(user) {
@@ -293,9 +305,18 @@ async function loadMarketplace(user) {
 }
 
 function renderMarketplace() {
-    const visibleItems = marketplaceCategory === 'featured'
+    let visibleItems = marketplaceCategory === 'featured'
         ? rotatingItems
         : marketplaceItems.filter((item) => item.item_type === marketplaceCategory);
+    if (marketplaceRarity !== 'all') {
+        visibleItems = visibleItems.filter((item) => item.rarity === marketplaceRarity);
+    }
+    if (marketplaceSearchTerm) {
+        visibleItems = visibleItems.filter((item) =>
+            item.name.toLowerCase().includes(marketplaceSearchTerm)
+        );
+    }
+    featuredBanner.hidden = marketplaceCategory !== 'featured';
     marketplaceGrid.replaceChildren();
     if (!visibleItems.length) {
         const empty = document.createElement('p');
@@ -314,10 +335,12 @@ function renderMarketplace() {
         card.className = `marketplace-card rarity-${item.rarity}`;
         card.innerHTML =
             `<div class="cosmetic-preview" style="--preview-color:${escapeHtml(item.preview_color)};--preview-accent:${escapeHtml(item.preview_accent)}">` +
-            `<span>${escapeHtml(item.item_type === 'theme' ? 'THEME' : 'BANNER')}</span>` +
-            `<strong>${escapeHtml(item.name)}</strong></div>` +
-            `<div class="cosmetic-meta"><span class="rarity-badge">${escapeHtml(item.rarity)}</span>` +
-            `<strong>${owned ? 'OWNED' : `${formatCarmichaels(item.price)} C`}</strong></div>` +
+            `<div class="cosmetic-preview-top"><span>${escapeHtml(item.item_type === 'theme' ? 'THEME' : 'BANNER')}</span>` +
+            `<span class="rarity-badge">${escapeHtml(item.rarity)}</span></div>` +
+            `<div class="cosmetic-preview-name"><strong>${escapeHtml(item.name)}</strong>` +
+            `<span>${equipped ? 'CURRENTLY EQUIPPED' : owned ? 'IN YOUR INVENTORY' : 'AVAILABLE NOW'}</span></div></div>` +
+            `<div class="cosmetic-meta"><strong>${owned ? 'OWNED' : `${formatCarmichaels(item.price)} C`}</strong>` +
+            `<span>${owned ? 'COSMETIC' : 'CARMICHAELS'}</span></div>` +
             `<button type="button" class="cosmetic-action" data-item-id="${escapeHtml(item.id)}">` +
             `${equipped ? 'Unequip' : owned ? 'Equip' : 'Purchase'}</button>`;
         marketplaceGrid.appendChild(card);
@@ -364,6 +387,7 @@ async function loadProfile(user) {
         equippedBanner = data.equipped_banner;
         profileName.value = currentDisplayName;
         accountBalance.textContent = formatCarmichaels(currentBalance);
+        updateMarketplaceBalance(currentBalance);
         accountEmail.textContent = user.email || 'Email unavailable';
         setMessage('You are signed in.', 'success');
         window.dispatchEvent(new CustomEvent('account:profile', {
@@ -550,6 +574,7 @@ window.refreshCarmichaels = async function () {
     }
     currentBalance = data.carmichaels;
     accountBalance.textContent = formatCarmichaels(currentBalance);
+    updateMarketplaceBalance(currentBalance);
     await loadTransactions(currentUser);
     await loadPlayerProfileSections(currentUser);
     window.dispatchEvent(new CustomEvent('account:profile', {
@@ -579,6 +604,7 @@ window.startWageredMatch = async function (matchId, mode, wager) {
     }
     currentBalance = data;
     accountBalance.textContent = formatCarmichaels(currentBalance);
+    updateMarketplaceBalance(currentBalance);
     await loadTransactions(currentUser);
     await loadPlayerProfileSections(currentUser);
     window.dispatchEvent(new CustomEvent('account:profile', {
@@ -607,6 +633,7 @@ window.settleWageredMatch = async function (matchId, result) {
     }
     currentBalance = data;
     accountBalance.textContent = formatCarmichaels(currentBalance);
+    updateMarketplaceBalance(currentBalance);
     await loadTransactions(currentUser);
     await loadPlayerProfileSections(currentUser);
     window.dispatchEvent(new CustomEvent('account:profile', {
@@ -654,6 +681,22 @@ featuredTab.addEventListener('click', function () {
     themesTab.setAttribute('aria-selected', 'false');
     bannersTab.setAttribute('aria-selected', 'false');
     renderMarketplace();
+});
+
+marketplaceSearch.addEventListener('input', function () {
+    marketplaceSearchTerm = marketplaceSearch.value.trim().toLowerCase();
+    renderMarketplace();
+});
+
+document.querySelectorAll('.marketplace-filters button').forEach((button) => {
+    button.addEventListener('click', function () {
+        marketplaceRarity = button.dataset.rarity;
+        document.querySelectorAll('.marketplace-filters button').forEach((filter) =>
+            filter.classList.remove('is-active')
+        );
+        button.classList.add('is-active');
+        renderMarketplace();
+    });
 });
 
 marketplaceGrid.addEventListener('click', async function (event) {
