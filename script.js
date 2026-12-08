@@ -343,6 +343,31 @@ async function settleActiveMatch(result) {
 }
 
 document.getElementById('startMatchButton').addEventListener('click', async function () {
+    const mode = document.getElementById('endlessMode').checked
+        ? 'endless'
+        : 'best-of-5';
+
+    if (mode === 'endless') {
+        activeMatchId = null;
+        activeGameMode = 'endless';
+        activeWager = 0;
+        matchStarted = true;
+        playerWins = 0;
+        computerWins = 0;
+        endlessPlayerWins = 0;
+        endlessComputerWins = 0;
+        document.getElementById('playerScore').textContent = '0';
+        document.getElementById('computerScore').textContent = '0';
+        document.getElementById('winBanner').classList.add('d-none');
+        document.getElementById('choiceButtons').classList.remove('d-none');
+        document.querySelector('.arena-stamp strong').textContent = '∞';
+        document.querySelector('.rail-note span:last-child').textContent =
+            'ENDLESS MODE — PLAY AS MANY ROUNDS AS YOU WANT';
+        document.getElementById('roundResult').textContent =
+            'Endless mode started. No wager — just have fun!';
+        return;
+    }
+
     if (!accountIsAuthenticated) {
         document.getElementById('accountDialog').showModal();
         document.getElementById('accountMessage').textContent =
@@ -350,9 +375,6 @@ document.getElementById('startMatchButton').addEventListener('click', async func
         return;
     }
 
-    const mode = document.getElementById('endlessMode').checked
-        ? 'endless'
-        : 'best-of-5';
     const wager = Number(document.getElementById('wagerInput').value);
     if (!Number.isInteger(wager) || wager < 1) {
         document.getElementById('roundResult').textContent =
@@ -395,19 +417,34 @@ document.getElementById('startMatchButton').addEventListener('click', async func
 });
 
 document.getElementById('endlessMode').addEventListener('change', function () {
-    if (!matchStarted) {
-        document.querySelector('.arena-stamp strong').textContent = '∞';
-    }
+    updateWagerControls();
 });
 
 document.getElementById('bestOf5Mode').addEventListener('change', function () {
-    if (!matchStarted) {
-        document.querySelector('.arena-stamp strong').textContent = 'BO5';
-    }
+    updateWagerControls();
 });
 
+function updateWagerControls() {
+    const endlessSelected = document.getElementById('endlessMode').checked;
+    const wagerField = document.getElementById('wagerField');
+    const wagerInput = document.getElementById('wagerInput');
+    const startButton = document.getElementById('startMatchButton');
+    wagerField.classList.toggle('is-disabled', endlessSelected);
+    wagerInput.disabled = endlessSelected;
+    document.getElementById('wagerLabel').textContent =
+        endlessSelected ? 'NO WAGER' : 'WAGER';
+    startButton.firstChild.textContent =
+        endlessSelected ? 'Start endless ' : 'Start match ';
+    if (!matchStarted) {
+        document.querySelector('.arena-stamp strong').textContent =
+            endlessSelected ? '∞' : 'BO5';
+    }
+}
+
+updateWagerControls();
+
 document.getElementById('resetBtn').addEventListener('click', async function () {
-    if (matchStarted) {
+    if (matchStarted && activeGameMode !== 'endless') {
         let resetResult = 'loss';
         if (activeGameMode === 'endless') {
             if (endlessPlayerWins > endlessComputerWins) {

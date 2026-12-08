@@ -974,6 +974,28 @@ body.battle-active {
   font-weight: 900;
 }
 
+.wager-field.is-disabled > div {
+  border-style: dashed;
+  border-color: rgba(66, 245, 197, 0.22);
+  background: rgba(66, 245, 197, 0.055);
+  opacity: 0.72;
+}
+
+.wager-field.is-disabled > div::after {
+  content: "NOT REQUIRED";
+  margin-left: auto;
+  color: var(--accent-color);
+  font-size: 0.48rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.wager-field.is-disabled .wallet-gem,
+.wager-field.is-disabled input {
+  display: none;
+}
+
 .start-match-button {
   min-height: 38px;
   border: 0;
