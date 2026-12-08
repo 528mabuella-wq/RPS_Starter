@@ -1053,23 +1053,41 @@ body.battle-active {
 }
 
 .public-lobby-entry {
-  min-height: 38px;
-  border: 1px solid rgba(66, 245, 197, 0.3);
-  border-radius: 8px;
-  background: rgba(66, 245, 197, 0.08);
-  color: #bfffea;
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 12px;
+  border: 1px solid rgba(186, 174, 255, 0.9);
+  border-radius: 9px;
+  background: linear-gradient(135deg, #a99aff, #8874f2);
+  color: #111126;
   font: inherit;
-  font-size: 0.68rem;
-  font-weight: 850;
+  font-size: 0.72rem;
+  font-weight: 950;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
   cursor: pointer;
+  box-shadow: 0 5px 18px rgba(156, 140, 255, 0.3);
+  transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
 }
 
 .public-lobby-entry:hover,
 .public-lobby-entry:focus-visible {
-  border-color: var(--accent-color);
-  background: rgba(66, 245, 197, 0.16);
-  outline: 2px solid rgba(66, 245, 197, 0.35);
+  filter: brightness(1.08);
+  outline: 2px solid rgba(186, 174, 255, 0.55);
   outline-offset: 2px;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(156, 140, 255, 0.42);
+}
+
+.public-lobby-entry-mark {
+  padding: 3px 5px;
+  border-radius: 4px;
+  background: rgba(17, 17, 38, 0.14);
+  font-size: 0.55rem;
+  letter-spacing: 0.08em;
 }
 
 .public-lobby-entry[hidden] {

@@ -1234,7 +1234,7 @@ function updateWagerControls() {
     const wagerInput = document.getElementById('wagerInput');
     const startButton = document.getElementById('startMatchButton');
     publicLobbyEntryButton.hidden =
-        selectedPlayMode !== 'computer' || endlessSelected || matchStarted;
+        publicMode || endlessSelected || matchStarted;
     const modeInputs = document.querySelectorAll('input[name="gameMode"]');
     modeInputs.forEach((input) => {
         input.disabled = matchStarted || publicMode;
