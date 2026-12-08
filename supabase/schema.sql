@@ -1504,6 +1504,17 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.create_player_profile();
 
+-- Backfill profiles for accounts that signed up before this trigger was installed.
+insert into public.profiles (id, display_name)
+select
+  users.id,
+  coalesce(
+    nullif(left(btrim(coalesce(users.raw_user_meta_data ->> 'display_name', '')), 28), ''),
+    'Player'
+  )
+from auth.users users
+on conflict (id) do nothing;
+
 create table if not exists public.marketplace_items (
   id text primary key,
   name text not null,
@@ -1743,23 +1754,73 @@ begin
   end if;
 
   return query
+  with solo_stats as (
+    select
+      match.player_id,
+      count(*) filter (where match.settled) as matches,
+      count(*) filter (where match.settled and match.result = 'win') as wins,
+      count(*) filter (where match.settled and match.result = 'loss') as losses,
+      count(*) filter (where match.settled and match.result = 'tie') as ties
+    from public.matches match
+    group by match.player_id
+  ),
+  lobby_player_stats as (
+    select
+      lobby.player_one_id as player_id,
+      lobby.status,
+      lobby.winner_is_player_one,
+      true as is_player_one
+    from public.public_lobby_matches lobby
+    where lobby.player_one_is_guest = false
+      and lobby.player_one_id is not null
+
+    union all
+
+    select
+      lobby.player_two_id as player_id,
+      lobby.status,
+      lobby.winner_is_player_one,
+      false as is_player_one
+    from public.public_lobby_matches lobby
+    where lobby.player_two_is_guest = false
+      and lobby.player_two_id is not null
+  ),
+  lobby_stats as (
+    select
+      player_id,
+      count(*) filter (where status = 'completed') as matches,
+      count(*) filter (where status = 'completed' and winner_is_player_one is null) as ties,
+      count(*) filter (
+        where status = 'completed'
+          and ((is_player_one and winner_is_player_one = true)
+            or (not is_player_one and winner_is_player_one = false))
+      ) as wins,
+      count(*) filter (
+        where status = 'completed'
+          and ((is_player_one and winner_is_player_one = false)
+            or (not is_player_one and winner_is_player_one = true))
+      ) as losses
+    from lobby_player_stats
+    group by player_id
+  )
   select
     profile.id as player_id,
     profile.display_name,
-    count(match.id) filter (where match.settled) as matches,
-    count(match.id) filter (where match.result = 'win') as wins,
-    count(match.id) filter (where match.result = 'loss') as losses,
-    count(match.id) filter (where match.result = 'tie') as ties
+    coalesce(solo.matches, 0::bigint) + coalesce(lobby.matches, 0::bigint) as matches,
+    coalesce(solo.wins, 0::bigint) + coalesce(lobby.wins, 0::bigint) as wins,
+    coalesce(solo.losses, 0::bigint) + coalesce(lobby.losses, 0::bigint) as losses,
+    coalesce(solo.ties, 0::bigint) + coalesce(lobby.ties, 0::bigint) as ties
   from public.profiles profile
-  left join public.matches match
-    on match.player_id = profile.id
-  group by profile.id, profile.display_name
+  left join solo_stats solo on solo.player_id = profile.id
+  left join lobby_stats lobby on lobby.player_id = profile.id
   order by
     wins desc,
-    (case when count(match.id) filter (where match.settled) > 0
-      then count(match.id) filter (where match.result = 'win')::numeric
-           / count(match.id) filter (where match.settled)
-      else 0 end) desc,
+    (case
+      when coalesce(solo.matches, 0) + coalesce(lobby.matches, 0) > 0
+      then (coalesce(solo.wins, 0) + coalesce(lobby.wins, 0))::numeric
+           / (coalesce(solo.matches, 0) + coalesce(lobby.matches, 0))
+      else 0
+    end) desc,
     matches desc,
     profile.display_name asc
   limit p_limit;

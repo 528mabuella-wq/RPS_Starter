@@ -207,6 +207,8 @@ async function loadLeaderboard() {
     });
 }
 
+window.refreshLeaderboard = loadLeaderboard;
+
 async function loadPlayerProfileSections(user) {
     const [statsResult, matchesResult, inventoryResult] = await Promise.all([
         supabaseClient
@@ -792,6 +794,7 @@ window.saveAccountDisplayName = async function (value) {
             carmichaels: currentBalance
         }
     }));
+    await loadLeaderboard();
 };
 
 window.refreshCarmichaels = async function () {
@@ -811,6 +814,7 @@ window.refreshCarmichaels = async function () {
     updateMarketplaceBalance(currentBalance);
     await loadTransactions(currentUser);
     await loadPlayerProfileSections(currentUser);
+    await loadLeaderboard();
     window.dispatchEvent(new CustomEvent('account:profile', {
         detail: {
             authenticated: true,
@@ -1060,6 +1064,7 @@ window.startWageredMatch = async function (matchId, mode, wager) {
     updateMarketplaceBalance(currentBalance);
     await loadTransactions(currentUser);
     await loadPlayerProfileSections(currentUser);
+    await loadLeaderboard();
     window.dispatchEvent(new CustomEvent('account:profile', {
         detail: {
             authenticated: true,
@@ -1387,6 +1392,22 @@ if (!config?.url || !config.publishableKey) {
                 window.setTimeout(() => loadProfile(user), 0);
             }
         });
+        supabaseClient.auth.getSession().then(({ data, error }) => {
+            if (error) {
+                console.error('Unable to restore the signed-in session.', error);
+                return;
+            }
+            const user = data.session?.user ?? null;
+            setAccountState(user);
+            if (user) {
+                window.setTimeout(() => loadProfile(user), 0);
+            }
+        });
+        window.setInterval(() => {
+            if (leaderboardDialog.open && currentUser) {
+                loadLeaderboard();
+            }
+        }, 15000);
     } catch (error) {
         showAuthError('Supabase configuration could not be initialized.', error);
     }
