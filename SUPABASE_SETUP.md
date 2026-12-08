@@ -68,6 +68,13 @@ It adds a shared daily rotating featured-shop RPC. The rotation is deterministic
 from the current UTC day, so all users see the same 4 featured cosmetics until
 the next midnight UTC.
 
+## Stage 7: Player profile setup
+
+Rerun [`supabase/schema.sql`](./supabase/schema.sql) to create the private
+`player_match_stats` view. The account dialog calculates and displays match
+counts, wins, losses, ties, match history, owned cosmetics, and equipped
+cosmetics from the existing profile, matches, and inventory tables.
+
 ## Run and verify locally
 
 Serve the project over HTTP (ES modules do not work when opening the HTML file

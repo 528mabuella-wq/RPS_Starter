@@ -56,6 +56,13 @@ function setAccountState(user) {
         equippedBanner = null;
         accountBalance.textContent = '1000';
         transactionList.innerHTML = '<p class="transaction-empty">Sign in to view transactions.</p>';
+        profileMatches.textContent = '0';
+        profileWins.textContent = '0';
+        profileLosses.textContent = '0';
+        profileTies.textContent = '0';
+        equippedItems.innerHTML = '<p class="profile-empty">No cosmetics equipped.</p>';
+        profileInventory.innerHTML = '<p class="profile-empty">No cosmetics owned.</p>';
+        profileMatchHistory.innerHTML = '<p class="profile-empty">No matches played yet.</p>';
         if (supabaseClient) {
             window.setTimeout(() => loadMarketplace(null), 0);
         }
@@ -108,6 +115,88 @@ function escapeHtml(value) {
     const element = document.createElement('span');
     element.textContent = value;
     return element.innerHTML;
+}
+
+async function loadPlayerProfileSections(user) {
+    const [statsResult, matchesResult, inventoryResult] = await Promise.all([
+        supabaseClient
+            .from('player_match_stats')
+            .select('matches, wins, losses, ties')
+            .eq('player_id', user.id)
+            .maybeSingle(),
+        supabaseClient
+            .from('matches')
+            .select('id, mode, wager, result, settled, created_at, settled_at')
+            .eq('player_id', user.id)
+            .order('created_at', { ascending: false })
+            .limit(8),
+        supabaseClient
+            .from('player_inventory')
+            .select('item_id')
+            .eq('player_id', user.id)
+    ]);
+
+    if (statsResult.error) {
+        console.error('Unable to load player match stats.', statsResult.error);
+    } else if (statsResult.data) {
+        profileMatches.textContent = String(statsResult.data.matches || 0);
+        profileWins.textContent = String(statsResult.data.wins || 0);
+        profileLosses.textContent = String(statsResult.data.losses || 0);
+        profileTies.textContent = String(statsResult.data.ties || 0);
+    }
+
+    if (!matchesResult.error && matchesResult.data.length) {
+        profileMatchHistory.replaceChildren();
+        matchesResult.data.forEach((match) => {
+            const row = document.createElement('article');
+            row.className = 'profile-match-row';
+            const label = match.settled ? match.result : 'in progress';
+            const date = new Date(match.created_at).toLocaleDateString();
+            row.innerHTML =
+                `<span><strong>${escapeHtml(match.mode === 'best-of-5' ? 'Best of 5' : 'Endless')}</strong>` +
+                `<small>${escapeHtml(date)}</small></span>` +
+                `<b class="match-${escapeHtml(label)}">${escapeHtml(label)}</b>` +
+                `<span class="profile-match-wager">${formatCarmichaels(match.wager)} C</span>`;
+            profileMatchHistory.appendChild(row);
+        });
+    } else if (matchesResult.error) {
+        console.error('Unable to load match history.', matchesResult.error);
+        profileMatchHistory.innerHTML = '<p class="profile-empty">Match history is unavailable.</p>';
+    }
+
+    if (!inventoryResult.error) {
+        const inventoryIds = new Set((inventoryResult.data || []).map((entry) => entry.item_id));
+        const ownedItems = marketplaceItems.filter((item) => inventoryIds.has(item.id));
+        profileInventory.replaceChildren();
+        if (!ownedItems.length) {
+            profileInventory.innerHTML = '<p class="profile-empty">No cosmetics owned.</p>';
+        } else {
+            ownedItems.forEach((item) => {
+                const chip = document.createElement('span');
+                chip.className = `profile-cosmetic-chip rarity-${item.rarity}`;
+                chip.textContent = item.name;
+                profileInventory.appendChild(chip);
+            });
+        }
+
+        const equipped = marketplaceItems.filter(
+            (item) => item.id === equippedTheme || item.id === equippedBanner
+        );
+        equippedItems.replaceChildren();
+        if (!equipped.length) {
+            equippedItems.innerHTML = '<p class="profile-empty">No cosmetics equipped.</p>';
+        } else {
+            equipped.forEach((item) => {
+                const chip = document.createElement('span');
+                chip.className = `profile-cosmetic-chip rarity-${item.rarity}`;
+                chip.textContent = `${item.item_type}: ${item.name}`;
+                equippedItems.appendChild(chip);
+            });
+        }
+    } else {
+        console.error('Unable to load player inventory.', inventoryResult.error);
+        profileInventory.innerHTML = '<p class="profile-empty">Inventory is unavailable.</p>';
+    }
 }
 
 let shopCountdownTimer = null;
@@ -286,6 +375,7 @@ async function loadProfile(user) {
         }));
         await loadTransactions(user);
         await loadMarketplace(user);
+        await loadPlayerProfileSections(user);
         applyEquippedCosmetics();
     } catch (error) {
         if (currentUser?.id === user.id) {
@@ -461,6 +551,7 @@ window.refreshCarmichaels = async function () {
     currentBalance = data.carmichaels;
     accountBalance.textContent = formatCarmichaels(currentBalance);
     await loadTransactions(currentUser);
+    await loadPlayerProfileSections(currentUser);
     window.dispatchEvent(new CustomEvent('account:profile', {
         detail: {
             authenticated: true,
@@ -489,6 +580,7 @@ window.startWageredMatch = async function (matchId, mode, wager) {
     currentBalance = data;
     accountBalance.textContent = formatCarmichaels(currentBalance);
     await loadTransactions(currentUser);
+    await loadPlayerProfileSections(currentUser);
     window.dispatchEvent(new CustomEvent('account:profile', {
         detail: {
             authenticated: true,
@@ -516,6 +608,7 @@ window.settleWageredMatch = async function (matchId, result) {
     currentBalance = data;
     accountBalance.textContent = formatCarmichaels(currentBalance);
     await loadTransactions(currentUser);
+    await loadPlayerProfileSections(currentUser);
     window.dispatchEvent(new CustomEvent('account:profile', {
         detail: {
             authenticated: true,

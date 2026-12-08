@@ -135,6 +135,8 @@ settingsForm.addEventListener('submit', async function (event) {
     let activeMatchId = null;
     let activeWager = 0;
     let matchStarted = false;
+    let endlessPlayerWins = 0;
+    let endlessComputerWins = 0;
     const winningChoices = {
         rock: 'scissors',
         paper: 'rock',
@@ -218,9 +220,6 @@ async function playRound(playerChoice){
     document.getElementById('roundResult').textContent =
         animateBattle ? 'The clash begins...' : 'Choosing moves...';
 
-    console.log("Player has picked: " + playerChoice)
-
-
 // Pick the computer's move from the three available choices.
 
 let randomNumber = Math.floor(Math.random() * 3)
@@ -233,9 +232,6 @@ if(randomNumber === 0){
 }else {
     computerChoice = 'scissors'
 }
-console.log("Computers choice: " + computerChoice)
-
-
     // Show both choices and wait until their image files are decoded.
     playerImage.src = choiceImages[artworkStyle][playerChoice];
     currentPlayerChoice = playerChoice;
@@ -293,9 +289,15 @@ console.log("Computers choice: " + computerChoice)
     // Award at most one point after the animation; ties leave scores unchanged.
     if (outcome === 'player-win') {
         playerWins++;
+        if (activeGameMode === 'endless') {
+            endlessPlayerWins++;
+        }
         document.getElementById('roundResult').textContent = 'YOU WIN!';
     } else if (outcome === 'computer-win') {
         computerWins++;
+        if (activeGameMode === 'endless') {
+            endlessComputerWins++;
+        }
         document.getElementById('roundResult').textContent = 'COMPUTER WINS!';
     } else {
         document.getElementById('roundResult').textContent = 'TIE!';
@@ -368,6 +370,8 @@ document.getElementById('startMatchButton').addEventListener('click', async func
         matchStarted = true;
         playerWins = 0;
         computerWins = 0;
+        endlessPlayerWins = 0;
+        endlessComputerWins = 0;
         document.getElementById('playerScore').textContent = '0';
         document.getElementById('computerScore').textContent = '0';
         document.getElementById('winBanner').classList.add('d-none');
@@ -403,8 +407,20 @@ document.getElementById('bestOf5Mode').addEventListener('change', function () {
 });
 
 document.getElementById('resetBtn').addEventListener('click', async function () {
-    if (activeGameMode === 'endless' && matchStarted) {
-        await settleActiveMatch('tie');
+    if (matchStarted) {
+        let resetResult = 'loss';
+        if (activeGameMode === 'endless') {
+            if (endlessPlayerWins > endlessComputerWins) {
+                resetResult = 'win';
+            } else if (endlessPlayerWins === endlessComputerWins) {
+                resetResult = 'tie';
+            }
+        } else if (playerWins === computerWins) {
+            resetResult = 'tie';
+        } else if (playerWins > computerWins) {
+            resetResult = 'win';
+        }
+        await settleActiveMatch(resetResult);
     }
 
     // Restore the opening state so a new match can begin.
