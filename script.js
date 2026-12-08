@@ -470,7 +470,7 @@ function updateWagerControls() {
     wagerInput.disabled = endlessSelected || matchStarted;
     startButton.disabled = matchStarted && activeGameMode !== 'endless';
     document.getElementById('wagerLabel').textContent =
-        endlessSelected ? 'NO WAGER' : 'WAGER';
+        endlessSelected ? 'NO WAGER' : 'WAGER · CARMICHAELS';
     startButton.firstChild.textContent = matchStarted && activeGameMode === 'endless'
         ? 'End endless '
         : endlessSelected ? 'Start endless ' : 'Start match ';

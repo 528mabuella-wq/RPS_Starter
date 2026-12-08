@@ -1029,22 +1029,33 @@ body.battle-active {
 
 .settings-trigger {
   display: grid;
-  width: 42px;
-  height: 42px;
+  min-width: 54px;
+  min-height: 54px;
+  grid-template-rows: 24px auto;
   place-items: center;
+  gap: 3px;
+  padding: 5px 6px;
   border: 1px solid var(--line-color);
   border-radius: 10px;
   background: rgba(34, 36, 66, 0.72);
   color: #b6b5d0;
+  font: inherit;
+  font-size: 0.5rem;
+  font-weight: 800;
+  line-height: 1;
   cursor: pointer;
   transition: transform 180ms ease, color 180ms ease, border-color 180ms ease, background 180ms ease;
 }
 
 .settings-trigger svg {
-  width: 20px;
-  height: 20px;
+  width: 21px;
+  height: 21px;
   fill: currentColor;
   transition: transform 260ms ease;
+}
+
+.settings-trigger span {
+  white-space: nowrap;
 }
 
 .settings-trigger:hover {
@@ -1055,6 +1066,10 @@ body.battle-active {
 }
 
 .settings-trigger:hover svg {
+  transform: scale(1.08);
+}
+
+#settingsButton:hover svg {
   transform: rotate(35deg);
 }
 
@@ -2146,7 +2161,39 @@ body.battle-active .battle-sparks {
   }
 }
 
+@media (max-width: 700px) {
+  .arena-header {
+    flex-wrap: wrap;
+  }
+
+  .arena-header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
 @media (max-width: 575.98px) {
+  .arena-header-actions {
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+  }
+
+  .settings-trigger {
+    min-width: 45px;
+    min-height: 46px;
+    grid-template-rows: 20px auto;
+    gap: 2px;
+    padding: 4px 5px;
+    font-size: 0.44rem;
+  }
+
+  .settings-trigger svg {
+    width: 19px;
+    height: 19px;
+  }
+
   .match-controls {
     grid-template-columns: 1fr 112px;
   }
@@ -2577,6 +2624,10 @@ body.battle-active .battle-sparks {
 }
 
 @media (max-width: 360px) {
+  .arena-stamp {
+    display: none;
+  }
+
   .instructions-round-tag {
     display: none;
   }
@@ -3097,7 +3148,13 @@ body.battle-active .battle-sparks {
   font-weight: 900;
 }
 
+.storage-card-mark.boost-luck {
+  font-size: 0.58rem;
+  letter-spacing: 0.02em;
+}
+
 .storage-card-mark.boost-money {
+  font-size: 1.2rem;
   border-color: rgba(255, 209, 102, 0.4);
   color: #ffd166;
 }

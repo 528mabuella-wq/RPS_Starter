@@ -289,7 +289,7 @@ function renderStorage() {
             const card = document.createElement('article');
             card.className = `storage-card rarity-${item.rarity}`;
             card.innerHTML =
-                `<div class="storage-card-mark boost-${item.boost_type}">${item.boost_type === 'luck' ? '✦' : 'C'}</div>` +
+                `<div class="storage-card-mark boost-${item.boost_type}">${item.boost_type === 'luck' ? 'LUCK' : '×3'}</div>` +
                 `<div class="storage-card-copy"><span>${escapeHtml(item.boost_type.toUpperCase())} BOOST · ${formatDuration(item.duration_seconds)}</span>` +
                 `<strong>${escapeHtml(item.name)}</strong>` +
                 `<small>${boost.activated_at ? active ? 'In use' : 'Expired' : 'Ready to activate'}</small></div>` +
