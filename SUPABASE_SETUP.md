@@ -51,6 +51,23 @@ refunds the wager, and a loss keeps no payout. Match mode and result settlement
 require an authenticated player, and repeated settlement of the same match ID
 is rejected.
 
+## Stage 5: Marketplace setup
+
+Rerun [`supabase/schema.sql`](./supabase/schema.sql) for the Stage 5 migration.
+It creates the public cosmetics catalog, private player inventories, equipped
+theme/banner columns, and secure purchase/equip/unequip RPC functions.
+
+The catalog includes 10 seeded cosmetics. Purchases deduct Carmichaels only
+once, inventory ownership is player-specific, and equip actions reject items
+that are not owned.
+
+## Stage 6: Rotating shop setup
+
+Rerun [`supabase/schema.sql`](./supabase/schema.sql) for the Stage 6 migration.
+It adds a shared daily rotating featured-shop RPC. The rotation is deterministic
+from the current UTC day, so all users see the same 4 featured cosmetics until
+the next midnight UTC.
+
 ## Run and verify locally
 
 Serve the project over HTTP (ES modules do not work when opening the HTML file

@@ -13,10 +13,23 @@ const signUpTab = document.getElementById('signUpTab');
 const signInForm = document.getElementById('signInForm');
 const signUpForm = document.getElementById('signUpForm');
 const profileForm = document.getElementById('profileForm');
+const marketplaceDialog = document.getElementById('marketplaceDialog');
+const marketplaceGrid = document.getElementById('marketplaceGrid');
+const marketplaceMessage = document.getElementById('marketplaceMessage');
+const themesTab = document.getElementById('themesTab');
+const bannersTab = document.getElementById('bannersTab');
+const featuredTab = document.getElementById('featuredTab');
+const shopCountdown = document.getElementById('shopCountdown');
 let supabaseClient;
 let currentUser = null;
 let currentDisplayName = '';
 let currentBalance = 1000;
+let marketplaceItems = [];
+let rotatingItems = [];
+let ownedItemIds = new Set();
+let marketplaceCategory = 'theme';
+let equippedTheme = null;
+let equippedBanner = null;
 
 function setMessage(message, type = '') {
     accountMessage.textContent = message;
@@ -31,8 +44,15 @@ function setAccountState(user) {
     if (!user) {
         currentDisplayName = '';
         currentBalance = 1000;
+        ownedItemIds = new Set();
+        equippedTheme = null;
+        equippedBanner = null;
         accountBalance.textContent = '1000';
         transactionList.innerHTML = '<p class="transaction-empty">Sign in to view transactions.</p>';
+        if (supabaseClient) {
+            window.setTimeout(() => loadMarketplace(null), 0);
+        }
+        applyEquippedCosmetics();
         window.dispatchEvent(new CustomEvent('account:profile', {
             detail: { authenticated: false, displayName: '', carmichaels: 1000 }
         }));
@@ -83,6 +103,131 @@ function escapeHtml(value) {
     return element.innerHTML;
 }
 
+let shopCountdownTimer = null;
+
+function startShopCountdown(refreshesAt) {
+    if (shopCountdownTimer) {
+        window.clearInterval(shopCountdownTimer);
+    }
+    if (!refreshesAt) {
+        shopCountdown.textContent = '--:--:--';
+        return;
+    }
+
+    const updateCountdown = () => {
+        const remaining = new Date(refreshesAt).getTime() - Date.now();
+        if (remaining <= 0) {
+            shopCountdown.textContent = '00:00:00';
+            window.clearInterval(shopCountdownTimer);
+            window.setTimeout(() => loadMarketplace(currentUser), 1000);
+            return;
+        }
+        const totalSeconds = Math.floor(remaining / 1000);
+        const hours = Math.floor(totalSeconds / 3600);
+        const minutes = Math.floor((totalSeconds % 3600) / 60);
+        const seconds = totalSeconds % 60;
+        shopCountdown.textContent =
+            `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+    };
+
+    updateCountdown();
+    shopCountdownTimer = window.setInterval(updateCountdown, 1000);
+}
+
+function applyEquippedCosmetics() {
+    const theme = marketplaceItems.find((item) => item.id === equippedTheme);
+    if (theme) {
+        document.documentElement.style.setProperty('--page-bg', theme.preview_color);
+        document.documentElement.style.setProperty('--main-color', theme.preview_accent);
+        document.body.dataset.equippedTheme = theme.id;
+    } else {
+        document.documentElement.style.removeProperty('--page-bg');
+        document.documentElement.style.removeProperty('--main-color');
+        delete document.body.dataset.equippedTheme;
+    }
+
+    const banner = marketplaceItems.find((item) => item.id === equippedBanner);
+    document.body.dataset.equippedBanner = banner ? banner.id : '';
+    if (banner) {
+        document.documentElement.style.setProperty('--banner-color', banner.preview_accent);
+    } else {
+        document.documentElement.style.removeProperty('--banner-color');
+    }
+}
+
+function setMarketplaceMessage(message, type = '') {
+    marketplaceMessage.textContent = message;
+    marketplaceMessage.className = `marketplace-message${type ? ` is-${type}` : ''}`;
+}
+
+async function loadMarketplace(user) {
+    const [{ data: items, error: itemError }, inventoryResult, rotationResult] = await Promise.all([
+        supabaseClient
+            .from('marketplace_items')
+            .select('id, name, item_type, rarity, price, preview_color, preview_accent')
+            .order('price', { ascending: true }),
+        user
+            ? supabaseClient
+                .from('player_inventory')
+                .select('item_id')
+                .eq('player_id', user.id)
+            : Promise.resolve({ data: [], error: null }),
+        supabaseClient.rpc('get_rotating_featured_items', { p_limit: 4 })
+    ]);
+
+    if (itemError) {
+        setMarketplaceMessage('The marketplace catalog could not be loaded.', 'error');
+        return;
+    }
+    if (inventoryResult.error) {
+        setMarketplaceMessage('Your inventory could not be loaded.', 'error');
+        return;
+    }
+    if (rotationResult.error) {
+        console.error('Unable to load the rotating shop.', rotationResult.error);
+        rotatingItems = [];
+    } else {
+        rotatingItems = rotationResult.data || [];
+        startShopCountdown(rotatingItems[0]?.refreshes_at);
+    }
+
+    marketplaceItems = items || [];
+    ownedItemIds = new Set((inventoryResult.data || []).map((entry) => entry.item_id));
+    renderMarketplace();
+}
+
+function renderMarketplace() {
+    const visibleItems = marketplaceCategory === 'featured'
+        ? rotatingItems
+        : marketplaceItems.filter((item) => item.item_type === marketplaceCategory);
+    marketplaceGrid.replaceChildren();
+    if (!visibleItems.length) {
+        const empty = document.createElement('p');
+        empty.className = 'marketplace-empty';
+        empty.textContent = 'No items in this category.';
+        marketplaceGrid.appendChild(empty);
+        return;
+    }
+
+    visibleItems.forEach((item) => {
+        const owned = ownedItemIds.has(item.id);
+        const equipped = item.item_type === 'theme'
+            ? equippedTheme === item.id
+            : equippedBanner === item.id;
+        const card = document.createElement('article');
+        card.className = `marketplace-card rarity-${item.rarity}`;
+        card.innerHTML =
+            `<div class="cosmetic-preview" style="--preview-color:${escapeHtml(item.preview_color)};--preview-accent:${escapeHtml(item.preview_accent)}">` +
+            `<span>${escapeHtml(item.item_type === 'theme' ? 'THEME' : 'BANNER')}</span>` +
+            `<strong>${escapeHtml(item.name)}</strong></div>` +
+            `<div class="cosmetic-meta"><span class="rarity-badge">${escapeHtml(item.rarity)}</span>` +
+            `<strong>${owned ? 'OWNED' : `${formatCarmichaels(item.price)} C`}</strong></div>` +
+            `<button type="button" class="cosmetic-action" data-item-id="${escapeHtml(item.id)}">` +
+            `${equipped ? 'Unequip' : owned ? 'Equip' : 'Purchase'}</button>`;
+        marketplaceGrid.appendChild(card);
+    });
+}
+
 function setFormBusy(form, busy) {
     const submitButton = form.querySelector('button[type="submit"]');
     submitButton.disabled = busy;
@@ -104,7 +249,7 @@ async function loadProfile(user) {
     try {
         const { data, error } = await supabaseClient
             .from('profiles')
-            .select('display_name, carmichaels')
+            .select('display_name, carmichaels, equipped_theme, equipped_banner')
             .eq('id', user.id)
             .single();
 
@@ -119,6 +264,8 @@ async function loadProfile(user) {
 
         currentDisplayName = data.display_name;
         currentBalance = data.carmichaels;
+        equippedTheme = data.equipped_theme;
+        equippedBanner = data.equipped_banner;
         profileName.value = currentDisplayName;
         accountBalance.textContent = formatCarmichaels(currentBalance);
         accountEmail.textContent = user.email || 'Email unavailable';
@@ -131,6 +278,8 @@ async function loadProfile(user) {
             }
         }));
         await loadTransactions(user);
+        await loadMarketplace(user);
+        applyEquippedCosmetics();
     } catch (error) {
         if (currentUser?.id === user.id) {
             showAuthError('Unable to load the signed-in player profile.', error);
@@ -370,12 +519,110 @@ window.settleWageredMatch = async function (matchId, result) {
     return currentBalance;
 };
 
+document.getElementById('marketplaceButton').addEventListener('click', function () {
+    if (!currentUser) {
+        setMarketplaceMessage('Sign in to purchase and equip cosmetics.');
+    } else {
+        setMarketplaceMessage('');
+    }
+    marketplaceDialog.showModal();
+});
+
+document.getElementById('marketplaceClose').addEventListener('click', function () {
+    marketplaceDialog.close();
+});
+
+themesTab.addEventListener('click', function () {
+    marketplaceCategory = 'theme';
+    featuredTab.setAttribute('aria-selected', 'false');
+    themesTab.setAttribute('aria-selected', 'true');
+    bannersTab.setAttribute('aria-selected', 'false');
+    renderMarketplace();
+});
+
+bannersTab.addEventListener('click', function () {
+    marketplaceCategory = 'banner';
+    featuredTab.setAttribute('aria-selected', 'false');
+    themesTab.setAttribute('aria-selected', 'false');
+    bannersTab.setAttribute('aria-selected', 'true');
+    renderMarketplace();
+});
+
+featuredTab.addEventListener('click', function () {
+    marketplaceCategory = 'featured';
+    featuredTab.setAttribute('aria-selected', 'true');
+    themesTab.setAttribute('aria-selected', 'false');
+    bannersTab.setAttribute('aria-selected', 'false');
+    renderMarketplace();
+});
+
+marketplaceGrid.addEventListener('click', async function (event) {
+    const button = event.target.closest('.cosmetic-action');
+    if (!button) {
+        return;
+    }
+    if (!currentUser) {
+        setMarketplaceMessage('Sign in to use the marketplace.', 'error');
+        return;
+    }
+
+    const itemId = button.dataset.itemId;
+    const item = marketplaceItems.find((entry) => entry.id === itemId);
+    const owned = ownedItemIds.has(itemId);
+    const equipped = item.item_type === 'theme'
+        ? equippedTheme === itemId
+        : equippedBanner === itemId;
+    button.disabled = true;
+
+    try {
+        if (owned && equipped) {
+            const { error } = await supabaseClient.rpc(
+                'unequip_marketplace_item',
+                { p_item_type: item.item_type }
+            );
+            if (error) throw error;
+            if (item.item_type === 'theme') equippedTheme = null;
+            else equippedBanner = null;
+            setMarketplaceMessage(`${item.name} unequipped.`, 'success');
+        } else if (owned) {
+            const { error } = await supabaseClient.rpc(
+                'set_equipped_marketplace_item',
+                { p_item_id: itemId }
+            );
+            if (error) throw error;
+            if (item.item_type === 'theme') equippedTheme = itemId;
+            else equippedBanner = itemId;
+            setMarketplaceMessage(`${item.name} equipped.`, 'success');
+        } else {
+            const { data, error } = await supabaseClient.rpc(
+                'purchase_marketplace_item',
+                { p_item_id: itemId }
+            );
+            if (error) throw error;
+            ownedItemIds.add(itemId);
+            setMarketplaceMessage(
+                data === 'owned' ? `${item.name} is already owned.` : `${item.name} purchased.`,
+                'success'
+            );
+            await window.refreshCarmichaels();
+        }
+        applyEquippedCosmetics();
+        renderMarketplace();
+    } catch (error) {
+        console.error('Marketplace action failed.', error);
+        setMarketplaceMessage(error.message || 'The marketplace action failed.', 'error');
+    } finally {
+        button.disabled = false;
+    }
+});
+
 const config = window.NEON_ARENA_SUPABASE;
 if (!config?.url || !config.publishableKey) {
     setMessage('Account sign-in is not connected yet. Follow SUPABASE_SETUP.md to configure it.', 'error');
 } else {
     try {
         supabaseClient = createClient(config.url, config.publishableKey);
+        window.setTimeout(() => loadMarketplace(null), 0);
         supabaseClient.auth.onAuthStateChange((_event, session) => {
             const user = session?.user ?? null;
             setAccountState(user);

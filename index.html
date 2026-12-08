@@ -153,6 +153,30 @@
           <span><span class="wallet-gem" aria-hidden="true">C</span> CARMICHAELS</span>
           <strong id="accountBalance">1000</strong>
         </div>
+        <section class="profile-stats" aria-label="Player statistics">
+          <article><span>MATCHES</span><strong id="profileMatches">0</strong></article>
+          <article><span>WINS</span><strong id="profileWins">0</strong></article>
+          <article><span>LOSSES</span><strong id="profileLosses">0</strong></article>
+          <article><span>TIES</span><strong id="profileTies">0</strong></article>
+        </section>
+        <section class="profile-section" aria-labelledby="equippedTitle">
+          <h3 id="equippedTitle">Equipped cosmetics</h3>
+          <div class="equipped-items" id="equippedItems">
+            <p class="profile-empty">No cosmetics equipped.</p>
+          </div>
+        </section>
+        <section class="profile-section" aria-labelledby="inventoryTitle">
+          <h3 id="inventoryTitle">Owned cosmetics</h3>
+          <div class="profile-inventory" id="profileInventory">
+            <p class="profile-empty">No cosmetics owned.</p>
+          </div>
+        </section>
+        <section class="profile-section" aria-labelledby="matchHistoryTitle">
+          <h3 id="matchHistoryTitle">Match history</h3>
+          <div class="profile-match-history" id="profileMatchHistory">
+            <p class="profile-empty">No matches played yet.</p>
+          </div>
+        </section>
         <form class="account-form" id="profileForm">
           <label for="profileName">PLAYER NAME</label>
           <input id="profileName" name="displayName" type="text" autocomplete="nickname" minlength="1" maxlength="28" required>
@@ -168,6 +192,29 @@
       </section>
 
       <p class="account-footnote">Account profiles are private to the signed-in player.</p>
+    </section>
+  </dialog>
+
+  <dialog class="marketplace-dialog" id="marketplaceDialog" aria-labelledby="marketplaceDialogTitle">
+    <section class="marketplace-panel">
+      <header class="marketplace-heading">
+        <div>
+          <p class="eyebrow">COSMETIC COLLECTION</p>
+          <h2 id="marketplaceDialogTitle">Marketplace</h2>
+        </div>
+        <button class="settings-close" id="marketplaceClose" type="button" aria-label="Close marketplace">×</button>
+      </header>
+      <p class="marketplace-message" id="marketplaceMessage" role="status" aria-live="polite"></p>
+      <div class="marketplace-tabs" role="tablist" aria-label="Marketplace category">
+        <button id="featuredTab" type="button" role="tab" aria-selected="false">Featured</button>
+        <button id="themesTab" type="button" role="tab" aria-selected="true">Themes</button>
+        <button id="bannersTab" type="button" role="tab" aria-selected="false">Banners</button>
+      </div>
+      <div class="shop-refresh" aria-label="Featured refresh countdown">
+        <span>FEATURED REFRESH</span>
+        <strong id="shopCountdown">--:--:--</strong>
+      </div>
+      <div id="marketplaceGrid" class="marketplace-grid" aria-live="polite"></div>
     </section>
   </dialog>
 
@@ -280,6 +327,11 @@
             <span class="wallet-gem" aria-hidden="true">C</span>
             <span><small>CARMICHAELS</small><strong id="headerBalance">1000</strong></span>
           </div>
+          <button class="settings-trigger marketplace-trigger" id="marketplaceButton" type="button" aria-label="Open marketplace" aria-haspopup="dialog" aria-controls="marketplaceDialog" title="Marketplace">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 7h18l-2 13H5L3 7Zm3-4h12l2 4H4l2-4Zm3 7v3h2v-3h2v3h2v-3h2v3h2v-3h2v3a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0v-3h2Z" />
+            </svg>
+          </button>
           <button class="settings-trigger account-trigger" id="accountButton" type="button" aria-label="Open account" aria-haspopup="dialog" aria-controls="accountDialog" title="Account">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4.42 0-8 2.24-8 5v1h16v-1c0-2.76-3.58-5-8-5Z" />

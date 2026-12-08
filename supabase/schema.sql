@@ -351,3 +351,293 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.create_player_profile();
+
+create table if not exists public.marketplace_items (
+  id text primary key,
+  name text not null,
+  item_type text not null check (item_type in ('theme', 'banner')),
+  rarity text not null check (rarity in ('common', 'rare', 'epic', 'legendary')),
+  price integer not null check (price >= 0),
+  preview_color text not null,
+  preview_accent text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.marketplace_items enable row level security;
+revoke all on table public.marketplace_items from anon, authenticated;
+grant select on table public.marketplace_items to anon, authenticated;
+
+drop policy if exists "Marketplace items are public" on public.marketplace_items;
+create policy "Marketplace items are public"
+  on public.marketplace_items
+  for select
+  using (true);
+
+create table if not exists public.player_inventory (
+  player_id uuid not null references auth.users (id) on delete cascade,
+  item_id text not null references public.marketplace_items (id) on delete cascade,
+  acquired_at timestamptz not null default now(),
+  primary key (player_id, item_id)
+);
+
+alter table public.player_inventory enable row level security;
+revoke all on table public.player_inventory from anon, authenticated;
+grant select on table public.player_inventory to authenticated;
+
+drop policy if exists "Players can read their own inventory" on public.player_inventory;
+create policy "Players can read their own inventory"
+  on public.player_inventory
+  for select
+  to authenticated
+  using ((select auth.uid()) = player_id);
+
+alter table public.profiles
+  add column if not exists equipped_theme text,
+  add column if not exists equipped_banner text;
+
+insert into public.marketplace_items (id, name, item_type, rarity, price, preview_color, preview_accent)
+values
+  ('theme-neon', 'Neon Arena', 'theme', 'common', 0, '#111126', '#9c8cff'),
+  ('theme-cyber', 'Cyber Mint', 'theme', 'rare', 400, '#071a1b', '#42f5c5'),
+  ('theme-sunset', 'Sunset Heat', 'theme', 'epic', 900, '#24121f', '#ff6d9d'),
+  ('theme-gold', 'Royal Gold', 'theme', 'legendary', 1800, '#1f1a0d', '#ffd166'),
+  ('theme-ocean', 'Deep Ocean', 'theme', 'rare', 550, '#09182c', '#64b5ff'),
+  ('banner-circuit', 'Circuit', 'banner', 'common', 150, '#181c3d', '#9c8cff'),
+  ('banner-tide', 'Pink Tide', 'banner', 'rare', 500, '#281727', '#ff6d9d'),
+  ('banner-vault', 'Gold Vault', 'banner', 'epic', 1050, '#2a210c', '#ffd166'),
+  ('banner-comet', 'Comet Trail', 'banner', 'legendary', 2200, '#11152d', '#42f5c5'),
+  ('banner-grid', 'Arena Grid', 'banner', 'rare', 650, '#10182a', '#64b5ff')
+on conflict (id) do update set
+  name = excluded.name,
+  item_type = excluded.item_type,
+  rarity = excluded.rarity,
+  price = excluded.price,
+  preview_color = excluded.preview_color,
+  preview_accent = excluded.preview_accent;
+
+create or replace function public.purchase_marketplace_item(p_item_id text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_player_id uuid := auth.uid();
+  v_item public.marketplace_items%rowtype;
+  v_balance integer;
+begin
+  if v_player_id is null then
+    raise exception 'You must be signed in';
+  end if;
+
+  select * into v_item
+  from public.marketplace_items
+  where id = p_item_id;
+
+  if not found then
+    raise exception 'Marketplace item not found';
+  end if;
+
+  if exists (
+    select 1 from public.player_inventory
+    where player_id = v_player_id and item_id = p_item_id
+  ) then
+    return 'owned';
+  end if;
+
+  select carmichaels into v_balance
+  from public.profiles
+  where id = v_player_id
+  for update;
+
+  if not found then
+    raise exception 'Player profile not found';
+  end if;
+  if v_balance < v_item.price then
+    raise exception 'Insufficient Carmichaels';
+  end if;
+
+  update public.profiles
+  set carmichaels = v_balance - v_item.price
+  where id = v_player_id;
+
+  insert into public.player_inventory (player_id, item_id)
+  values (v_player_id, p_item_id);
+
+  insert into public.carmichaels_transactions (
+    player_id, amount, balance_after, transaction_type, note
+  )
+  values (
+    v_player_id,
+    -v_item.price,
+    v_balance - v_item.price,
+    'marketplace_purchase',
+    left(v_item.name, 160)
+  );
+
+  return 'purchased';
+end;
+$$;
+
+revoke all on function public.purchase_marketplace_item(text) from public, anon;
+grant execute on function public.purchase_marketplace_item(text) to authenticated;
+
+create or replace function public.set_equipped_marketplace_item(p_item_id text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_player_id uuid := auth.uid();
+  v_item public.marketplace_items%rowtype;
+begin
+  if v_player_id is null then
+    raise exception 'You must be signed in';
+  end if;
+
+  select * into v_item
+  from public.marketplace_items
+  where id = p_item_id;
+
+  if not found then
+    raise exception 'Marketplace item not found';
+  end if;
+
+  if not exists (
+    select 1 from public.player_inventory
+    where player_id = v_player_id and item_id = p_item_id
+  ) then
+    raise exception 'You do not own this item';
+  end if;
+
+  if v_item.item_type = 'theme' then
+    update public.profiles set equipped_theme = p_item_id where id = v_player_id;
+  else
+    update public.profiles set equipped_banner = p_item_id where id = v_player_id;
+  end if;
+
+  return p_item_id;
+end;
+$$;
+
+revoke all on function public.set_equipped_marketplace_item(text) from public, anon;
+grant execute on function public.set_equipped_marketplace_item(text) to authenticated;
+
+create or replace function public.unequip_marketplace_item(p_item_type text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_player_id uuid := auth.uid();
+begin
+  if v_player_id is null then
+    raise exception 'You must be signed in';
+  end if;
+  if p_item_type = 'theme' then
+    update public.profiles set equipped_theme = null where id = v_player_id;
+  elsif p_item_type = 'banner' then
+    update public.profiles set equipped_banner = null where id = v_player_id;
+  else
+    raise exception 'Invalid item type';
+  end if;
+  return p_item_type;
+end;
+$$;
+
+revoke all on function public.unequip_marketplace_item(text) from public, anon;
+grant execute on function public.unequip_marketplace_item(text) to authenticated;
+
+create or replace view public.player_match_stats
+with (security_invoker = true)
+as
+select
+  player_id,
+  count(*) filter (where settled) as matches,
+  count(*) filter (where result = 'win') as wins,
+  count(*) filter (where result = 'loss') as losses,
+  count(*) filter (where result = 'tie') as ties
+from public.matches
+where player_id = auth.uid()
+group by player_id;
+
+revoke all on public.player_match_stats from anon, authenticated;
+grant select on public.player_match_stats to authenticated;
+
+create table if not exists public.shop_rotation_state (
+  id smallint primary key check (id = 1),
+  rotation_starts_at timestamptz not null,
+  rotation_ends_at timestamptz not null
+);
+
+alter table public.shop_rotation_state enable row level security;
+revoke all on table public.shop_rotation_state from anon, authenticated;
+grant select on table public.shop_rotation_state to anon, authenticated;
+
+drop policy if exists "Shop rotation state is public" on public.shop_rotation_state;
+create policy "Shop rotation state is public"
+  on public.shop_rotation_state
+  for select
+  using (true);
+
+insert into public.shop_rotation_state (id, rotation_starts_at, rotation_ends_at)
+values (1, date_trunc('day', now()), date_trunc('day', now()) + interval '1 day')
+on conflict (id) do nothing;
+
+create or replace function public.get_rotating_featured_items(p_limit integer default 4)
+returns table (
+  id text,
+  name text,
+  item_type text,
+  rarity text,
+  price integer,
+  preview_color text,
+  preview_accent text,
+  refreshes_at timestamptz
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with rotation as (
+    select
+      date_trunc('day', timezone('utc', now())) as starts_at,
+      date_trunc('day', timezone('utc', now())) + interval '1 day' as ends_at,
+      extract(epoch from date_trunc('day', timezone('utc', now())))::bigint as rotation_seed
+  ),
+  ranked as (
+    select
+      item.id,
+      item.name,
+      item.item_type,
+      item.rarity,
+      item.price,
+      item.preview_color,
+      item.preview_accent,
+      (
+        ('x' || substr(md5(item.id || ':' || rotation.rotation_seed::text), 1, 16))::bit(64)::bigint
+      ) as rotation_rank
+    from public.marketplace_items item
+    cross join rotation
+  )
+  select
+    ranked.id,
+    ranked.name,
+    ranked.item_type,
+    ranked.rarity,
+    ranked.price,
+    ranked.preview_color,
+    ranked.preview_accent,
+    rotation.ends_at
+  from ranked
+  cross join rotation
+  where ranked.id <> 'theme-neon'
+  order by ranked.rotation_rank
+  limit greatest(1, least(coalesce(p_limit, 4), 10));
+$$;
+
+revoke all on function public.get_rotating_featured_items(integer) from public, anon;
+grant execute on function public.get_rotating_featured_items(integer) to anon, authenticated;
