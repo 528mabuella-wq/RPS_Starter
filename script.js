@@ -16,6 +16,7 @@ const publicLobbyEntryButton = document.getElementById('publicLobbyEntryButton')
 const nameDialog = document.getElementById('nameDialog');
 const nameInput = document.getElementById('nameInput');
 const nameForm = document.getElementById('nameForm');
+const playerBannerName = document.getElementById('playerBannerName');
 const settingsDialog = document.getElementById('settingsDialog');
 const settingsForm = document.getElementById('settingsForm');
 const settingsNameInput = document.getElementById('settingsNameInput');
@@ -62,6 +63,7 @@ function setPlayerName(value) {
     playerName = value.trim() || "Player";
     document.getElementById('greeting').textContent = "Welcome, " + playerName + "!";
     document.getElementById('playerLabel').textContent = playerName;
+    playerBannerName.textContent = playerName;
     if (currentPlayerChoice) {
         playerImage.alt = `${currentPlayerChoice} chosen by ${playerName}`;
     }

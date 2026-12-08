@@ -43,6 +43,8 @@ const profileWins = document.getElementById('profileWins');
 const profileLosses = document.getElementById('profileLosses');
 const profileTies = document.getElementById('profileTies');
 const equippedItems = document.getElementById('equippedItems');
+const equippedPlayerBanner = document.getElementById('equippedPlayerBanner');
+const equippedBannerName = document.getElementById('equippedBannerName');
 const profileInventory = document.getElementById('profileInventory');
 const profileMatchHistory = document.getElementById('profileMatchHistory');
 const leaderboardDialog = document.getElementById('leaderboardDialog');
@@ -473,10 +475,19 @@ function applyEquippedCosmetics() {
 
     const banner = marketplaceItems.find((item) => item.id === equippedBanner);
     document.body.dataset.equippedBanner = banner ? banner.id : '';
+    equippedPlayerBanner.hidden = !banner;
     if (banner) {
         document.documentElement.style.setProperty('--banner-color', banner.preview_accent);
+        equippedPlayerBanner.dataset.bannerId = banner.id;
+        equippedPlayerBanner.style.setProperty('--player-banner-color', banner.preview_color);
+        equippedPlayerBanner.style.setProperty('--player-banner-accent', banner.preview_accent);
+        equippedBannerName.textContent = `${banner.name} · EQUIPPED`;
     } else {
         document.documentElement.style.removeProperty('--banner-color');
+        delete equippedPlayerBanner.dataset.bannerId;
+        equippedPlayerBanner.style.removeProperty('--player-banner-color');
+        equippedPlayerBanner.style.removeProperty('--player-banner-accent');
+        equippedBannerName.textContent = '';
     }
 }
 
@@ -1365,10 +1376,27 @@ marketplaceGrid.addEventListener('click', async function (event) {
             if (item.item_type !== 'boost') {
                 ownedItemIds.add(itemId);
             }
-            setMarketplaceMessage(
-                data === 'owned' ? `${item.name} is already owned.` : `${item.name} purchased.`,
-                'success'
-            );
+            let purchaseMessage = data === 'owned'
+                ? `${item.name} is already owned.`
+                : `${item.name} purchased.`;
+            let messageType = 'success';
+            if (item.item_type === 'banner') {
+                const { error: equipError } = await supabaseClient.rpc(
+                    'set_equipped_marketplace_item',
+                    { p_item_id: itemId }
+                );
+                if (equipError) {
+                    console.error('Banner purchased but could not be equipped.', equipError);
+                    purchaseMessage += ' Equip it from Storage to display it.';
+                    messageType = 'error';
+                } else {
+                    equippedBanner = itemId;
+                    purchaseMessage = data === 'owned'
+                        ? `${item.name} equipped.`
+                        : `${item.name} purchased and equipped.`;
+                }
+            }
+            setMarketplaceMessage(purchaseMessage, messageType);
             await window.refreshCarmichaels();
             await loadPlayerBoosts(currentUser);
         }
