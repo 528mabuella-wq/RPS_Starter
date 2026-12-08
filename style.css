@@ -1366,6 +1366,71 @@ body.battle-active {
   gap: 20px;
 }
 
+.active-boost-hud {
+  display: flex;
+  align-self: flex-end;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: -9px;
+  margin-bottom: -7px;
+}
+
+.active-boost-hud[hidden] {
+  display: none;
+}
+
+.active-boost-hud-item {
+  display: inline-flex;
+  min-height: 29px;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 9px;
+  border: 1px solid rgba(66, 245, 197, 0.2);
+  border-radius: 999px;
+  background: rgba(15, 24, 34, 0.58);
+  color: #b7c8c8;
+}
+
+.active-boost-hud-item.boost-money {
+  border-color: rgba(255, 209, 102, 0.22);
+}
+
+.active-boost-hud-item[hidden] {
+  display: none;
+}
+
+.active-boost-hud-icon {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(66, 245, 197, 0.1);
+  color: #79e8c7;
+  font-size: 0.72rem;
+  font-weight: 900;
+}
+
+.active-boost-hud-item.boost-money .active-boost-hud-icon {
+  background: rgba(255, 209, 102, 0.12);
+  color: #ffd166;
+  font-size: 0.58rem;
+}
+
+.active-boost-hud-label {
+  color: #a9b5c1;
+  font-size: 0.47rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+.active-boost-hud-item time {
+  color: #e0e5e9;
+  font-size: 0.62rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .arena-title {
   margin: 10px 0 0;
   color: var(--text-color);
@@ -2436,6 +2501,14 @@ body.battle-active .battle-sparks {
 @media (max-width: 700px) {
   .arena-header {
     flex-wrap: wrap;
+  }
+
+  .active-boost-hud {
+    align-self: flex-start;
+    justify-content: flex-start;
+    width: 100%;
+    margin-top: -3px;
+    margin-bottom: 0;
   }
 
   .arena-header-actions {

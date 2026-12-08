@@ -21,6 +21,7 @@ const marketplaceMessage = document.getElementById('marketplaceMessage');
 const storageGrid = document.getElementById('storageGrid');
 const storageMessage = document.getElementById('storageMessage');
 const storageActiveBoosts = document.getElementById('storageActiveBoosts');
+const activeBoostHud = document.getElementById('activeBoostHud');
 const recoveryBalance = document.getElementById('recoveryBalance');
 const recoveryCoin = document.getElementById('recoveryCoin');
 const recoveryCoinSide = document.getElementById('recoveryCoinSide');
@@ -66,6 +67,7 @@ let playerBoosts = [];
 let activeBoosts = [];
 let storageCategory = 'cosmetics';
 let boostTimer = null;
+let activeBoostHudTimer = null;
 let boostExpiryRefreshPending = false;
 let recoveryCountdownTimer = null;
 let publicGuestToken = null;
@@ -82,6 +84,11 @@ function setMessage(message, type = '') {
 }
 
 function setAccountState(user) {
+    if (currentUser?.id !== user?.id && user) {
+        playerBoosts = [];
+        activeBoosts = [];
+        renderActiveBoostHud();
+    }
     currentUser = user;
     accountSignedOut.hidden = Boolean(user);
     accountSignedIn.hidden = !user;
@@ -94,6 +101,7 @@ function setAccountState(user) {
         equippedBanner = null;
         playerBoosts = [];
         activeBoosts = [];
+        renderActiveBoostHud();
         accountBalance.textContent = '1000';
         updateMarketplaceBalance(1000);
         transactionList.innerHTML = '<p class="transaction-empty">Sign in to view transactions.</p>';
@@ -301,6 +309,7 @@ async function loadPlayerBoosts(user) {
     if (!user) {
         playerBoosts = [];
         activeBoosts = [];
+        renderActiveBoostHud();
         renderStorage();
         return;
     }
@@ -322,6 +331,7 @@ async function loadPlayerBoosts(user) {
     }
     playerBoosts = data || [];
     activeBoosts = activeResult.data || [];
+    renderActiveBoostHud();
     renderStorage();
 }
 
@@ -408,6 +418,77 @@ function getBoostEffectLabel(boost) {
         return `${Math.round(boostValue * 100)}% win chance in solo matches`;
     }
     return `${boostValue}× solo payout · +${boostValue - 2}× winner stake in public`;
+}
+
+function renderActiveBoostHud() {
+    if (activeBoostHudTimer) {
+        window.clearInterval(activeBoostHudTimer);
+        activeBoostHudTimer = null;
+    }
+
+    activeBoostHud.replaceChildren();
+    const active = activeBoosts.filter((boost) =>
+        new Date(boost.expires_at).getTime() > Date.now()
+    );
+    active.forEach((boost) => {
+        const isLuck = boost.boost_type === 'luck';
+        const label = isLuck ? 'LUCK' : 'PAYOUT';
+        const icon = isLuck ? '♣' : 'C';
+        const item = document.createElement('div');
+        item.className = `active-boost-hud-item boost-${boost.boost_type}`;
+        item.setAttribute('role', 'group');
+        item.setAttribute('aria-label', `${label} boost`);
+        item.innerHTML =
+            `<span class="active-boost-hud-icon" aria-hidden="true">${icon}</span>` +
+            `<span class="active-boost-hud-label">${label}</span>` +
+            `<time datetime="${escapeHtml(boost.expires_at)}" data-hud-expires-at="${escapeHtml(boost.expires_at)}">--:--:--</time>`;
+        activeBoostHud.appendChild(item);
+    });
+
+    activeBoostHud.hidden = !active.length;
+    if (!active.length) return;
+
+    const update = () => {
+        let expired = false;
+        activeBoostHud.querySelectorAll('[data-hud-expires-at]').forEach((timer) => {
+            const seconds = Math.max(
+                0,
+                Math.floor((new Date(timer.dataset.hudExpiresAt).getTime() - Date.now()) / 1000)
+            );
+            const hours = Math.floor(seconds / 3600);
+            const minutes = Math.floor((seconds % 3600) / 60);
+            const remainingSeconds = seconds % 60;
+            timer.textContent =
+                `${hours}h ${String(minutes).padStart(2, '0')}m ${String(remainingSeconds).padStart(2, '0')}s`;
+            if (seconds === 0 && timer.dataset.expired !== 'true') {
+                timer.dataset.expired = 'true';
+                timer.closest('.active-boost-hud-item').hidden = true;
+                expired = true;
+            }
+        });
+
+        const hasActiveBoost = activeBoostHud.querySelector('.active-boost-hud-item:not([hidden])');
+        activeBoostHud.hidden = !hasActiveBoost;
+        if (!hasActiveBoost && activeBoostHudTimer) {
+            window.clearInterval(activeBoostHudTimer);
+            activeBoostHudTimer = null;
+        }
+        if (expired && currentUser && !boostExpiryRefreshPending) {
+            boostExpiryRefreshPending = true;
+            window.setTimeout(async () => {
+                try {
+                    await loadPlayerBoosts(currentUser);
+                } finally {
+                    boostExpiryRefreshPending = false;
+                }
+            }, 1000);
+        }
+    };
+
+    update();
+    if (!activeBoostHud.hidden) {
+        activeBoostHudTimer = window.setInterval(update, 1000);
+    }
 }
 
 function updateStorageBoostTimers() {
@@ -964,6 +1045,7 @@ window.getActiveGameBoosts = async function () {
     const { data, error } = await supabaseClient.rpc('get_active_player_boosts');
     if (error) throw error;
     activeBoosts = data || [];
+    renderActiveBoostHud();
     return activeBoosts.filter((boost) => new Date(boost.expires_at).getTime() > Date.now());
 };
 
