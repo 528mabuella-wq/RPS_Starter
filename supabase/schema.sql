@@ -346,6 +346,137 @@ begin
 end;
 $$;
 
+create table if not exists public.player_recovery_state (
+  player_id uuid primary key references auth.users (id) on delete cascade,
+  next_flip_at timestamptz
+);
+
+alter table public.player_recovery_state enable row level security;
+revoke all on table public.player_recovery_state from public, anon, authenticated;
+
+create or replace function public.get_recovery_coin_status()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_player_id uuid := auth.uid();
+  v_balance integer;
+  v_next_flip_at timestamptz;
+begin
+  if v_player_id is null then
+    raise exception 'You must be signed in';
+  end if;
+
+  select profile.carmichaels, state.next_flip_at
+  into v_balance, v_next_flip_at
+  from public.profiles profile
+  left join public.player_recovery_state state on state.player_id = profile.id
+  where profile.id = v_player_id;
+
+  if not found then
+    raise exception 'Player profile not found';
+  end if;
+
+  return jsonb_build_object(
+    'balance', v_balance,
+    'next_flip_at', v_next_flip_at
+  );
+end;
+$$;
+
+revoke all on function public.get_recovery_coin_status() from public, anon;
+grant execute on function public.get_recovery_coin_status() to authenticated;
+
+create or replace function public.flip_recovery_coin(p_choice text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_player_id uuid := auth.uid();
+  v_balance integer;
+  v_now timestamptz;
+  v_next_flip_at timestamptz;
+  v_side text;
+  v_won boolean;
+begin
+  if v_player_id is null then
+    raise exception 'You must be signed in';
+  end if;
+  if p_choice is null or p_choice not in ('heads', 'tails') then
+    raise exception 'Choose heads or tails';
+  end if;
+
+  select carmichaels
+  into v_balance
+  from public.profiles
+  where id = v_player_id
+  for update;
+
+  if not found then
+    raise exception 'Player profile not found';
+  end if;
+  if v_balance <> 0 then
+    raise exception 'Recovery is only available when your balance is 0';
+  end if;
+
+  insert into public.player_recovery_state (player_id)
+  values (v_player_id)
+  on conflict (player_id) do nothing;
+
+  select next_flip_at
+  into v_next_flip_at
+  from public.player_recovery_state
+  where player_id = v_player_id
+  for update;
+
+  v_now := clock_timestamp();
+  if v_next_flip_at is not null and v_next_flip_at > v_now then
+    raise exception 'Wait until the recovery flip cooldown ends';
+  end if;
+
+  v_side := case when random() < 0.5 then 'heads' else 'tails' end;
+  v_won := v_side = p_choice;
+
+  if v_won then
+    v_balance := v_balance + 50;
+    update public.profiles
+    set carmichaels = v_balance
+    where id = v_player_id;
+
+    update public.player_recovery_state
+    set next_flip_at = null
+    where player_id = v_player_id;
+
+    insert into public.carmichaels_transactions (
+      player_id, amount, balance_after, transaction_type, note
+    )
+    values (
+      v_player_id, 50, v_balance, 'recovery_coin_flip', 'Won the Carmichaels recovery coin flip'
+    );
+  else
+    v_next_flip_at := v_now + interval '15 seconds';
+    update public.player_recovery_state
+    set next_flip_at = v_next_flip_at
+    where player_id = v_player_id;
+  end if;
+
+  return jsonb_build_object(
+    'won', v_won,
+    'side', v_side,
+    'balance', v_balance,
+    'next_flip_at', v_next_flip_at
+  );
+end;
+$$;
+
+revoke all on function public.flip_recovery_coin(text) from public, anon;
+grant execute on function public.flip_recovery_coin(text) to authenticated;
+
 revoke all on function public.settle_wagered_match(uuid, text)
 from public, anon;
 grant execute on function public.settle_wagered_match(uuid, text)

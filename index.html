@@ -314,6 +314,35 @@
     </form>
   </dialog>
 
+  <dialog class="recovery-dialog" id="recoveryDialog" aria-labelledby="recoveryDialogTitle">
+    <section class="recovery-panel">
+      <header class="recovery-heading">
+        <div>
+          <p class="eyebrow">CARMICHAELS RECOVERY</p>
+          <h2 id="recoveryDialogTitle">Try your luck</h2>
+        </div>
+        <button class="settings-close" id="recoveryClose" type="button" aria-label="Close recovery">×</button>
+      </header>
+      <p class="recovery-intro">When your balance reaches 0, guess the coin correctly to get 50 Carmichaels back.</p>
+      <div class="recovery-balance">
+        <span>YOUR BALANCE</span>
+        <strong><span class="wallet-gem" aria-hidden="true">C</span><b id="recoveryBalance">—</b></strong>
+      </div>
+      <div class="recovery-coin" id="recoveryCoin" aria-label="Coin ready to flip">
+        <span id="recoveryCoinSide">?</span>
+      </div>
+      <fieldset class="recovery-choices">
+        <legend>Pick a side</legend>
+        <label><input type="radio" name="recoveryCoinChoice" value="heads" checked><span>Heads</span></label>
+        <label><input type="radio" name="recoveryCoinChoice" value="tails"><span>Tails</span></label>
+      </fieldset>
+      <button class="recovery-flip-button" id="recoveryFlipButton" type="button" disabled>Flip coin</button>
+      <p class="recovery-message" id="recoveryMessage" role="status" aria-live="polite"></p>
+      <p class="recovery-status" id="recoveryStatus">Sign in to check your recovery eligibility.</p>
+      <button class="recovery-sign-in" id="recoverySignIn" type="button" hidden>Open account sign in</button>
+    </section>
+  </dialog>
+
   <div class="arcade-layout">
     <aside class="command-panel">
       <nav class="navbar site-nav">
@@ -512,6 +541,12 @@
       </section>
     </main>
   </div>
+
+  <button class="recovery-launcher" id="recoveryButton" type="button" aria-haspopup="dialog" aria-controls="recoveryDialog">
+    <span class="recovery-launcher-coin" aria-hidden="true">C</span>
+    <span><strong>Out of money?</strong><small>Flip for 50 Carmichaels</small></span>
+    <span class="recovery-launcher-arrow" aria-hidden="true">↗</span>
+  </button>
 
   <script src="supabase-config.js"></script>
   <script src="script.js"></script>

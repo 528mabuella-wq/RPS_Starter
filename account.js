@@ -15,11 +15,20 @@ const signUpForm = document.getElementById('signUpForm');
 const profileForm = document.getElementById('profileForm');
 const marketplaceDialog = document.getElementById('marketplaceDialog');
 const storageDialog = document.getElementById('storageDialog');
+const recoveryDialog = document.getElementById('recoveryDialog');
 const marketplaceGrid = document.getElementById('marketplaceGrid');
 const marketplaceMessage = document.getElementById('marketplaceMessage');
 const storageGrid = document.getElementById('storageGrid');
 const storageMessage = document.getElementById('storageMessage');
 const storageActiveBoosts = document.getElementById('storageActiveBoosts');
+const recoveryBalance = document.getElementById('recoveryBalance');
+const recoveryCoin = document.getElementById('recoveryCoin');
+const recoveryCoinSide = document.getElementById('recoveryCoinSide');
+const recoveryFlipButton = document.getElementById('recoveryFlipButton');
+const recoveryMessage = document.getElementById('recoveryMessage');
+const recoveryStatus = document.getElementById('recoveryStatus');
+const recoveryChoices = document.querySelector('.recovery-choices');
+const recoverySignIn = document.getElementById('recoverySignIn');
 const themesTab = document.getElementById('themesTab');
 const bannersTab = document.getElementById('bannersTab');
 const boostsTab = document.getElementById('boostsTab');
@@ -53,6 +62,7 @@ let activeBoosts = [];
 let storageCategory = 'cosmetics';
 let boostTimer = null;
 let boostExpiryRefreshPending = false;
+let recoveryCountdownTimer = null;
 
 function setMessage(message, type = '') {
     accountMessage.textContent = message;
@@ -747,6 +757,105 @@ window.refreshCarmichaels = async function () {
     return currentBalance;
 };
 
+function updateRecoveryCooldown(nextFlipAt) {
+    if (recoveryCountdownTimer) {
+        window.clearInterval(recoveryCountdownTimer);
+        recoveryCountdownTimer = null;
+    }
+
+    const update = () => {
+        const secondsRemaining = Math.max(
+            0,
+            Math.ceil((new Date(nextFlipAt).getTime() - Date.now()) / 1000)
+        );
+        if (secondsRemaining === 0) {
+            if (recoveryCountdownTimer) {
+                window.clearInterval(recoveryCountdownTimer);
+                recoveryCountdownTimer = null;
+            }
+            recoveryStatus.textContent = 'Your wait is over. Pick a side and flip again.';
+            recoveryFlipButton.textContent = 'Flip coin';
+            recoveryFlipButton.disabled = false;
+            return;
+        }
+
+        recoveryStatus.textContent = `You lost. Wait ${secondsRemaining} second${secondsRemaining === 1 ? '' : 's'} before flipping again.`;
+        recoveryFlipButton.textContent = `Wait ${secondsRemaining}s`;
+        recoveryFlipButton.disabled = true;
+    };
+
+    update();
+    if (new Date(nextFlipAt).getTime() > Date.now()) {
+        recoveryCountdownTimer = window.setInterval(update, 250);
+    }
+}
+
+async function loadRecoveryStatus() {
+    if (recoveryCountdownTimer) {
+        window.clearInterval(recoveryCountdownTimer);
+        recoveryCountdownTimer = null;
+    }
+    if (!currentUser) {
+        recoveryBalance.textContent = '—';
+        recoveryFlipButton.disabled = true;
+        recoveryFlipButton.textContent = 'Sign in first';
+        recoveryStatus.textContent = 'Sign in to use the Carmichaels recovery flip.';
+        recoverySignIn.hidden = false;
+        return;
+    }
+
+    const userId = currentUser.id;
+    recoverySignIn.hidden = true;
+    recoveryFlipButton.disabled = true;
+    recoveryFlipButton.textContent = 'Checking...';
+    recoveryStatus.textContent = 'Checking your balance and flip status...';
+    let data;
+    let error;
+    try {
+        ({ data, error } = await supabaseClient.rpc('get_recovery_coin_status'));
+    } catch (requestError) {
+        console.error('Unable to request recovery coin status.', requestError);
+        recoveryFlipButton.textContent = 'Unavailable';
+        recoveryStatus.textContent = 'Could not check your recovery status. Check your connection and try again.';
+        return;
+    }
+    if (error) {
+        console.error('Unable to load recovery coin status.', error);
+        recoveryFlipButton.textContent = 'Unavailable';
+        recoveryStatus.textContent = 'Recovery flip is unavailable. Apply the latest supabase/schema.sql migration.';
+        return;
+    }
+    if (currentUser?.id !== userId) return;
+
+    currentBalance = Number(data.balance);
+    recoveryBalance.textContent = formatCarmichaels(currentBalance);
+    accountBalance.textContent = formatCarmichaels(currentBalance);
+    updateMarketplaceBalance(currentBalance);
+    window.dispatchEvent(new CustomEvent('account:profile', {
+        detail: {
+            authenticated: true,
+            displayName: currentDisplayName,
+            carmichaels: currentBalance
+        }
+    }));
+
+    if (currentBalance > 0) {
+        recoveryFlipButton.disabled = true;
+        recoveryFlipButton.textContent = 'Balance must be 0';
+        recoveryStatus.textContent = 'Spend your balance down to 0 to unlock another recovery flip.';
+        return;
+    }
+
+    if (data.next_flip_at && new Date(data.next_flip_at).getTime() > Date.now()) {
+        updateRecoveryCooldown(data.next_flip_at);
+        return;
+    }
+
+    recoveryFlipButton.textContent = 'Flip coin';
+    recoveryFlipButton.disabled = false;
+    recoveryStatus.textContent = 'Your balance is 0. Choose heads or tails to try for 50 Carmichaels.';
+}
+
 window.getActiveGameBoosts = async function () {
     if (!currentUser) return [];
     const { data, error } = await supabaseClient.rpc('get_active_player_boosts');
@@ -813,6 +922,86 @@ window.settleWageredMatch = async function (matchId, result) {
     }));
     return currentBalance;
 };
+
+document.getElementById('recoveryButton').addEventListener('click', async function () {
+    recoveryDialog.showModal();
+    recoveryMessage.textContent = '';
+    recoveryMessage.className = 'recovery-message';
+    recoveryCoin.classList.remove('is-flipping', 'is-win', 'is-loss');
+    recoveryCoinSide.textContent = '?';
+    recoveryCoin.setAttribute('aria-label', 'Coin ready to flip');
+    await loadRecoveryStatus();
+});
+
+document.getElementById('recoveryClose').addEventListener('click', function () {
+    recoveryDialog.close();
+});
+
+recoveryDialog.addEventListener('close', function () {
+    if (recoveryCountdownTimer) {
+        window.clearInterval(recoveryCountdownTimer);
+        recoveryCountdownTimer = null;
+    }
+});
+
+recoverySignIn.addEventListener('click', function () {
+    recoveryDialog.close();
+    accountDialog.showModal();
+});
+
+recoveryFlipButton.addEventListener('click', async function () {
+    if (!currentUser || recoveryFlipButton.disabled) return;
+    const choice = recoveryChoices.querySelector('input[name="recoveryCoinChoice"]:checked')?.value;
+    if (choice !== 'heads' && choice !== 'tails') return;
+
+    recoveryFlipButton.disabled = true;
+    recoveryFlipButton.textContent = 'Flipping...';
+    recoveryChoices.disabled = true;
+    recoveryMessage.textContent = '';
+    recoveryMessage.className = 'recovery-message';
+    recoveryCoin.classList.remove('is-win', 'is-loss');
+    recoveryCoin.classList.add('is-flipping');
+
+    try {
+        const { data, error } = await supabaseClient.rpc('flip_recovery_coin', {
+            p_choice: choice
+        });
+        if (error) throw error;
+        if (!data || !['heads', 'tails'].includes(data.side) || typeof data.won !== 'boolean') {
+            throw new Error('The coin flip returned an invalid result.');
+        }
+
+        await new Promise((resolve) => window.setTimeout(resolve, 1200));
+        recoveryCoin.classList.remove('is-flipping');
+        recoveryCoin.classList.add(data.won ? 'is-win' : 'is-loss');
+        recoveryCoinSide.textContent = data.side.toUpperCase();
+        recoveryCoin.setAttribute('aria-label', `Coin landed on ${data.side}`);
+
+        if (data.won) {
+            recoveryMessage.textContent = 'Correct guess! +50 Carmichaels added!';
+            recoveryMessage.classList.add('is-win');
+        } else {
+            recoveryMessage.textContent = `It landed on ${data.side}. No reward this time.`;
+            recoveryMessage.classList.add('is-loss');
+        }
+
+        try {
+            await window.refreshCarmichaels();
+        } catch (error) {
+            console.error('Unable to refresh the wallet after the recovery flip.', error);
+            recoveryStatus.textContent = 'Flip result saved, but the wallet display could not refresh. Try reopening recovery.';
+        }
+        await loadRecoveryStatus();
+    } catch (error) {
+        console.error('Recovery coin flip failed.', error);
+        recoveryCoin.classList.remove('is-flipping');
+        recoveryMessage.textContent = error.message || 'The coin flip could not be completed.';
+        recoveryMessage.classList.add('is-loss');
+        await loadRecoveryStatus();
+    } finally {
+        recoveryChoices.disabled = false;
+    }
+});
 
 document.getElementById('marketplaceButton').addEventListener('click', function () {
     if (!currentUser) {

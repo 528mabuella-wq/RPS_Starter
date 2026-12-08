@@ -80,6 +80,15 @@ active duration. Money boosts make an authenticated Best of 5 win pay 3x the
 wager instead of 2x while active. Boosts cost 5,000–100,000 Carmichaels and
 last 30 minutes, 1, 2, 6, 8, or 24 hours.
 
+## Carmichaels recovery flip
+
+Rerun [`supabase/schema.sql`](./supabase/schema.sql) to add the recovery coin
+flip. Signed-in players can open it from the corner of the game; it becomes
+available when their balance is exactly 0. Guess heads or tails for a
+server-generated 50/50 flip. A correct guess credits 50 Carmichaels, and the
+next flip is locked until the balance returns to 0. An incorrect guess starts
+a server-enforced 15-second cooldown.
+
 ## Stage 7: Player profile setup
 
 Rerun [`supabase/schema.sql`](./supabase/schema.sql) to create the private
