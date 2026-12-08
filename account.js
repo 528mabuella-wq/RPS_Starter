@@ -45,6 +45,9 @@ const profileTies = document.getElementById('profileTies');
 const equippedItems = document.getElementById('equippedItems');
 const profileInventory = document.getElementById('profileInventory');
 const profileMatchHistory = document.getElementById('profileMatchHistory');
+const leaderboardDialog = document.getElementById('leaderboardDialog');
+const leaderboardList = document.getElementById('leaderboardList');
+const leaderboardMessage = document.getElementById('leaderboardMessage');
 let supabaseClient;
 let currentUser = null;
 let currentDisplayName = '';
@@ -99,6 +102,7 @@ function setAccountState(user) {
         equippedItems.innerHTML = '<p class="profile-empty">No cosmetics equipped.</p>';
         profileInventory.innerHTML = '<p class="profile-empty">No cosmetics owned.</p>';
         profileMatchHistory.innerHTML = '<p class="profile-empty">No matches played yet.</p>';
+        loadLeaderboard();
         renderStorage();
         if (supabaseClient) {
             window.setTimeout(() => loadMarketplace(null), 0);
@@ -158,6 +162,49 @@ function escapeHtml(value) {
     const element = document.createElement('span');
     element.textContent = value;
     return element.innerHTML;
+}
+
+async function loadLeaderboard() {
+    if (!supabaseClient) return;
+    if (!currentUser) {
+        leaderboardMessage.textContent = 'Sign in to view the leaderboard.';
+        leaderboardMessage.className = 'leaderboard-message';
+        leaderboardList.innerHTML = '<p class="leaderboard-empty">Only signed-in players can appear here.</p>';
+        return;
+    }
+
+    leaderboardMessage.textContent = 'Loading players...';
+    const { data, error } = await supabaseClient.rpc('get_player_leaderboard', { p_limit: 20 });
+    if (error) {
+        console.error('Unable to load the leaderboard.', error);
+        leaderboardMessage.textContent = 'The leaderboard is unavailable.';
+        leaderboardMessage.className = 'leaderboard-message is-error';
+        leaderboardList.innerHTML = '<p class="leaderboard-empty">Try again later.</p>';
+        return;
+    }
+
+    leaderboardMessage.textContent = '';
+    const players = data || [];
+    if (!players.length) {
+        leaderboardList.innerHTML = '<p class="leaderboard-empty">No signed-in match stats yet.</p>';
+        return;
+    }
+
+    leaderboardList.replaceChildren();
+    players.forEach((player, index) => {
+        const rank = index + 1;
+        const matches = Number(player.matches) || 0;
+        const wins = Number(player.wins) || 0;
+        const winRate = matches ? Math.round((wins / matches) * 100) : 0;
+        const row = document.createElement('article');
+        row.className = `leaderboard-row${player.player_id === currentUser.id ? ' is-current-player' : ''}`;
+        row.innerHTML =
+            `<b class="leaderboard-rank${rank <= 3 ? ` is-top-${rank}` : ''}">${String(rank).padStart(2, '0')}</b>` +
+            `<span class="leaderboard-player">${escapeHtml(player.display_name || 'Player')}${player.player_id === currentUser.id ? '<small>YOU</small>' : ''}</span>` +
+            `<strong class="leaderboard-wins">${wins}</strong>` +
+            `<span class="leaderboard-rate">${winRate}%<small>${matches} matches</small></span>`;
+        leaderboardList.appendChild(row);
+    });
 }
 
 async function loadPlayerProfileSections(user) {
@@ -566,6 +613,7 @@ async function loadProfile(user) {
         await loadMarketplace(user);
         await loadPlayerProfileSections(user);
         await loadPlayerBoosts(user);
+        await loadLeaderboard();
         applyEquippedCosmetics();
     } catch (error) {
         if (currentUser?.id === user.id) {
@@ -603,6 +651,15 @@ document.getElementById('accountButton').addEventListener('click', function () {
 
 document.getElementById('accountClose').addEventListener('click', function () {
     accountDialog.close();
+});
+
+document.getElementById('leaderboardButton').addEventListener('click', async function () {
+    leaderboardDialog.showModal();
+    await loadLeaderboard();
+});
+
+document.getElementById('leaderboardClose').addEventListener('click', function () {
+    leaderboardDialog.close();
 });
 
 signInTab.addEventListener('click', function () {

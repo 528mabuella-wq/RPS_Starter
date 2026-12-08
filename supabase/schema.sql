@@ -1718,6 +1718,57 @@ group by player_id;
 revoke all on public.player_match_stats from anon, authenticated;
 grant select on public.player_match_stats to authenticated;
 
+create or replace function public.get_player_leaderboard(p_limit integer default 20)
+returns table (
+  player_id uuid,
+  display_name text,
+  matches bigint,
+  wins bigint,
+  losses bigint,
+  ties bigint
+)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'You must be signed in';
+  end if;
+
+  if p_limit is null or p_limit < 1 then
+    p_limit := 20;
+  elsif p_limit > 100 then
+    p_limit := 100;
+  end if;
+
+  return query
+  select
+    profile.id as player_id,
+    profile.display_name,
+    count(match.id) filter (where match.settled) as matches,
+    count(match.id) filter (where match.result = 'win') as wins,
+    count(match.id) filter (where match.result = 'loss') as losses,
+    count(match.id) filter (where match.result = 'tie') as ties
+  from public.profiles profile
+  left join public.matches match
+    on match.player_id = profile.id
+  group by profile.id, profile.display_name
+  order by
+    wins desc,
+    (case when count(match.id) filter (where match.settled) > 0
+      then count(match.id) filter (where match.result = 'win')::numeric
+           / count(match.id) filter (where match.settled)
+      else 0 end) desc,
+    matches desc,
+    profile.display_name asc
+  limit p_limit;
+end;
+$$;
+
+revoke all on function public.get_player_leaderboard(integer) from public, anon;
+grant execute on function public.get_player_leaderboard(integer) to authenticated;
+
 create table if not exists public.shop_rotation_state (
   id smallint primary key check (id = 1),
   rotation_starts_at timestamptz not null,
