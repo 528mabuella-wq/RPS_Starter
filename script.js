@@ -117,6 +117,7 @@ function markFirstTimeGuideSeen() {
 
 function configurePlayMode(mode) {
     selectedPlayMode = mode;
+    setYourTurnCue(false);
     const publicMode = mode === 'public';
     publicLobbyBrowser.hidden = !publicMode;
     if (!publicMode && publicLobbyRefreshTimer) {
@@ -328,6 +329,16 @@ const playerImage = document.getElementById('playerImg');
 const computerImage = document.getElementById('computerImg');
 const battleStage = document.getElementById('battleStage');
 const choiceButtons = document.querySelectorAll('#choiceButtons button');
+
+function setYourTurnCue(visible, message = '') {
+    const moveSelector = document.getElementById('choiceButtons');
+    const banner = document.getElementById('yourTurnBanner');
+    banner.hidden = !visible;
+    moveSelector.classList.toggle('is-your-turn', visible);
+    if (message) {
+        document.getElementById('yourTurnMessage').textContent = message;
+    }
+}
 
 function clearBattleAnimation() {
     // Remove the previous round's classes and temporary particle elements.
@@ -944,6 +955,7 @@ async function playRound(playerChoice){
     const animateBattle = battleAnimations &&
         !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     roundInProgress = true;
+    setYourTurnCue(false);
     choiceButtons.forEach(button => button.disabled = true);
     clearBattleAnimation();
     battleStage.setAttribute('aria-busy', 'true');
@@ -997,6 +1009,9 @@ async function playRound(playerChoice){
         battleStage.removeAttribute('aria-busy');
         roundInProgress = false;
         choiceButtons.forEach(button => button.disabled = false);
+        if (matchStarted && activeGameMode === 'best-of-5') {
+            setYourTurnCue(true, 'Your move could not load. Choose again to retry this round.');
+        }
         return;
     }
 
@@ -1063,12 +1078,15 @@ async function playRound(playerChoice){
 
     // Show the series banner when the Best of 5 target is reached.
     if (seriesFinished) {
+        setYourTurnCue(false);
         const winner = playerWins === winTarget ? playerName : "Computer";
         document.getElementById('winMessage').textContent =
             winner + " wins the series " + playerWins + "-" + computerWins + "!";
         document.getElementById('winBanner').classList.remove('d-none');
         document.getElementById('choiceButtons').classList.add('d-none');
         settleActiveMatch(playerWins === winTarget ? 'win' : 'loss');
+    } else if (matchStarted && activeGameMode === 'best-of-5') {
+        setYourTurnCue(true, 'Round complete. Choose your next move!');
     }
 
 }
@@ -1155,6 +1173,8 @@ document.getElementById('startMatchButton').addEventListener('click', async func
 
     const button = document.getElementById('startMatchButton');
     button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    button.firstChild.textContent = 'Starting match... ';
     try {
         activeMatchId = crypto.randomUUID();
         await window.startWageredMatch(activeMatchId, mode, wager);
@@ -1176,13 +1196,16 @@ document.getElementById('startMatchButton').addEventListener('click', async func
                 ? 'ENDLESS MODE — PLAY AS MANY ROUNDS AS YOU WANT'
                 : 'FIRST TO 3 ROUND WINS TAKES THE SERIES';
         document.getElementById('roundResult').textContent =
-            `Match started. Wager: ${wager.toLocaleString()} Carmichaels.`;
+            `Match started. Wager: ${wager.toLocaleString()} Carmichaels. Choose your move now.`;
+        setYourTurnCue(true, 'Your wager is in. Choose rock, paper, or scissors to play your first round.');
     } catch (error) {
+        setYourTurnCue(false);
         console.error('Unable to start wagered match.', error);
         document.getElementById('roundResult').textContent =
             error.message || 'Unable to start the wagered match.';
         activeMatchId = null;
     } finally {
+        button.removeAttribute('aria-busy');
         updateWagerControls();
     }
 });
@@ -1218,9 +1241,12 @@ function updateWagerControls() {
         updatePublicMatchButton();
         return;
     }
-    startButton.firstChild.textContent = matchStarted && activeGameMode === 'endless'
-        ? 'End endless '
+    startButton.firstChild.textContent = matchStarted
+        ? activeGameMode === 'endless' ? 'End endless ' : 'Match in progress '
         : endlessSelected ? 'Start endless ' : 'Start match ';
+    startButton.title = matchStarted && activeGameMode !== 'endless'
+        ? 'Your wagered match is in progress. Choose a move to continue.'
+        : '';
     if (!matchStarted) {
         document.querySelector('.arena-stamp strong').textContent =
             endlessSelected ? '∞' : 'BO5';
@@ -1272,6 +1298,7 @@ document.getElementById('resetBtn').addEventListener('click', async function () 
     document.getElementById('playerScore').textContent = playerWins;
     document.getElementById('computerScore').textContent = computerWins;
     document.getElementById('roundResult').textContent = "Choose one attack above to start your round.";
+    setYourTurnCue(false);
     playerImage.src = "images/mystery.svg";
     playerImage.alt = "Player choice";
     computerImage.src = "images/mystery.svg";
