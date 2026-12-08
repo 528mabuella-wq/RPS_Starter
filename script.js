@@ -51,6 +51,15 @@ function continueToNameEntry() {
 
 window.addEventListener('account:profile', function (event) {
     accountIsAuthenticated = event.detail.authenticated;
+    const balance = Number.isFinite(event.detail.carmichaels)
+        ? event.detail.carmichaels
+        : 1000;
+    const formattedBalance = balance.toLocaleString();
+    document.getElementById('headerBalance').textContent = formattedBalance;
+    const accountBalance = document.getElementById('accountBalance');
+    if (accountBalance) {
+        accountBalance.textContent = formattedBalance;
+    }
     if (accountIsAuthenticated) {
         nameInput.value = event.detail.displayName;
         setPlayerName(event.detail.displayName);

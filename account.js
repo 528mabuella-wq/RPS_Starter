@@ -6,6 +6,8 @@ const accountSignedOut = document.getElementById('accountSignedOut');
 const accountSignedIn = document.getElementById('accountSignedIn');
 const accountEmail = document.getElementById('accountEmail');
 const profileName = document.getElementById('profileName');
+const accountBalance = document.getElementById('accountBalance');
+const transactionList = document.getElementById('transactionList');
 const signInTab = document.getElementById('signInTab');
 const signUpTab = document.getElementById('signUpTab');
 const signInForm = document.getElementById('signInForm');
@@ -14,6 +16,7 @@ const profileForm = document.getElementById('profileForm');
 let supabaseClient;
 let currentUser = null;
 let currentDisplayName = '';
+let currentBalance = 1000;
 
 function setMessage(message, type = '') {
     accountMessage.textContent = message;
@@ -27,10 +30,57 @@ function setAccountState(user) {
 
     if (!user) {
         currentDisplayName = '';
+        currentBalance = 1000;
+        accountBalance.textContent = '1000';
+        transactionList.innerHTML = '<p class="transaction-empty">Sign in to view transactions.</p>';
         window.dispatchEvent(new CustomEvent('account:profile', {
-            detail: { authenticated: false, displayName: '' }
+            detail: { authenticated: false, displayName: '', carmichaels: 1000 }
         }));
     }
+}
+
+function formatCarmichaels(value) {
+    return Number(value).toLocaleString();
+}
+
+async function loadTransactions(user) {
+    const { data, error } = await supabaseClient
+        .from('carmichaels_transactions')
+        .select('id, amount, balance_after, transaction_type, note, created_at')
+        .eq('player_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(10);
+
+    if (currentUser?.id !== user.id) {
+        return;
+    }
+    if (error) {
+        console.error('Unable to load Carmichaels transactions.', error);
+        transactionList.innerHTML = '<p class="transaction-empty">Transaction history is unavailable.</p>';
+        return;
+    }
+    if (!data.length) {
+        transactionList.innerHTML = '<p class="transaction-empty">No transactions yet.</p>';
+        return;
+    }
+
+    transactionList.replaceChildren();
+    data.forEach((transaction) => {
+        const row = document.createElement('article');
+        row.className = 'transaction-row';
+        const sign = transaction.amount > 0 ? '+' : '';
+        row.innerHTML =
+            `<span><strong>${escapeHtml(transaction.transaction_type.replaceAll('_', ' '))}</strong>` +
+            `<small>${escapeHtml(transaction.note || '')}</small></span>` +
+            `<b class="${transaction.amount < 0 ? 'is-negative' : 'is-positive'}">${sign}${formatCarmichaels(transaction.amount)}</b>`;
+        transactionList.appendChild(row);
+    });
+}
+
+function escapeHtml(value) {
+    const element = document.createElement('span');
+    element.textContent = value;
+    return element.innerHTML;
 }
 
 function setFormBusy(form, busy) {
@@ -54,7 +104,7 @@ async function loadProfile(user) {
     try {
         const { data, error } = await supabaseClient
             .from('profiles')
-            .select('display_name')
+            .select('display_name, carmichaels')
             .eq('id', user.id)
             .single();
 
@@ -68,12 +118,19 @@ async function loadProfile(user) {
         }
 
         currentDisplayName = data.display_name;
+        currentBalance = data.carmichaels;
         profileName.value = currentDisplayName;
+        accountBalance.textContent = formatCarmichaels(currentBalance);
         accountEmail.textContent = user.email || 'Email unavailable';
         setMessage('You are signed in.', 'success');
         window.dispatchEvent(new CustomEvent('account:profile', {
-            detail: { authenticated: true, displayName: currentDisplayName }
+            detail: {
+                authenticated: true,
+                displayName: currentDisplayName,
+                carmichaels: currentBalance
+            }
         }));
+        await loadTransactions(user);
     } catch (error) {
         if (currentUser?.id === user.id) {
             showAuthError('Unable to load the signed-in player profile.', error);
@@ -225,8 +282,37 @@ window.saveAccountDisplayName = async function (value) {
     currentDisplayName = data.display_name;
     profileName.value = currentDisplayName;
     window.dispatchEvent(new CustomEvent('account:profile', {
-        detail: { authenticated: true, displayName: currentDisplayName }
+        detail: {
+            authenticated: true,
+            displayName: currentDisplayName,
+            carmichaels: currentBalance
+        }
     }));
+};
+
+window.refreshCarmichaels = async function () {
+    if (!currentUser) {
+        return 1000;
+    }
+    const { data, error } = await supabaseClient
+        .from('profiles')
+        .select('carmichaels')
+        .eq('id', currentUser.id)
+        .single();
+    if (error) {
+        throw error;
+    }
+    currentBalance = data.carmichaels;
+    accountBalance.textContent = formatCarmichaels(currentBalance);
+    await loadTransactions(currentUser);
+    window.dispatchEvent(new CustomEvent('account:profile', {
+        detail: {
+            authenticated: true,
+            displayName: currentDisplayName,
+            carmichaels: currentBalance
+        }
+    }));
+    return currentBalance;
 };
 
 const config = window.NEON_ARENA_SUPABASE;

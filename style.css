@@ -845,6 +845,50 @@ body.battle-active {
   gap: 11px;
 }
 
+.wallet-pill {
+  display: flex;
+  min-width: 132px;
+  min-height: 42px;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  border: 1px solid rgba(66, 245, 197, 0.24);
+  border-radius: 10px;
+  background: rgba(66, 245, 197, 0.06);
+}
+
+.wallet-pill > span:last-child {
+  display: grid;
+  gap: 1px;
+}
+
+.wallet-pill small {
+  color: var(--muted-color);
+  font-size: 0.45rem;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+
+.wallet-pill strong {
+  color: var(--accent-color);
+  font-size: 0.92rem;
+  line-height: 1.1;
+}
+
+.wallet-gem {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--accent-color);
+  border-radius: 50%;
+  color: var(--accent-color);
+  font-size: 0.75rem;
+  font-weight: 900;
+  box-shadow: 0 0 16px rgba(66, 245, 197, 0.12);
+}
+
 .settings-trigger {
   display: grid;
   width: 42px;
@@ -1965,6 +2009,26 @@ body.battle-active .battle-sparks {
 }
 
 @media (max-width: 575.98px) {
+  .wallet-pill {
+    min-width: 82px;
+    min-height: 38px;
+    gap: 5px;
+    padding: 4px 7px;
+  }
+
+  .wallet-pill .wallet-gem {
+    width: 24px;
+    height: 24px;
+  }
+
+  .wallet-pill small {
+    display: none;
+  }
+
+  .wallet-pill strong {
+    font-size: 0.78rem;
+  }
+
   .instructions-dialog {
     width: calc(100vw - 20px);
     max-height: calc(100dvh - 20px);
@@ -2629,6 +2693,108 @@ body.battle-active .battle-sparks {
 .account-footnote {
   margin: 20px 0 0;
   text-align: center;
+}
+
+.wallet-card {
+  display: flex;
+  min-height: 74px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 1px solid rgba(66, 245, 197, 0.24);
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(66, 245, 197, 0.1), rgba(66, 245, 197, 0.025));
+}
+
+.wallet-card > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: #d7f7ed;
+  font-size: 0.58rem;
+  font-weight: 900;
+  letter-spacing: 0.11em;
+}
+
+.wallet-card > strong {
+  color: var(--accent-color);
+  font-size: 1.55rem;
+  line-height: 1;
+}
+
+.transaction-history {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-color);
+}
+
+.transaction-history h3 {
+  margin: 0 0 8px;
+  color: #d3d1e8;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.transaction-list {
+  display: grid;
+  max-height: 180px;
+  overflow-y: auto;
+  gap: 5px;
+}
+
+.transaction-empty {
+  margin: 5px 0;
+  color: var(--muted-color);
+  font-size: 0.75rem;
+}
+
+.transaction-row {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 9px;
+  border: 1px solid var(--line-color);
+  border-radius: 8px;
+  background: rgba(8, 9, 25, 0.35);
+}
+
+.transaction-row > span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.transaction-row strong {
+  font-size: 0.72rem;
+  text-transform: capitalize;
+}
+
+.transaction-row small {
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--muted-color);
+  font-size: 0.58rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.transaction-row b {
+  flex: 0 0 auto;
+  font-size: 0.78rem;
+}
+
+.transaction-row b.is-negative {
+  color: #ff9ab6;
+}
+
+.transaction-row b.is-positive {
+  color: var(--accent-color);
 }
 
 @media (prefers-reduced-motion: reduce) {

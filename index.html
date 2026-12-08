@@ -149,12 +149,22 @@
 
       <section id="accountSignedIn" hidden>
         <p class="account-email-label">SIGNED IN AS <strong id="accountEmail"></strong></p>
+        <div class="wallet-card" aria-label="Carmichaels balance">
+          <span><span class="wallet-gem" aria-hidden="true">C</span> CARMICHAELS</span>
+          <strong id="accountBalance">1000</strong>
+        </div>
         <form class="account-form" id="profileForm">
           <label for="profileName">PLAYER NAME</label>
           <input id="profileName" name="displayName" type="text" autocomplete="nickname" minlength="1" maxlength="28" required>
           <button class="account-submit" type="submit">Save player profile</button>
         </form>
         <button class="account-sign-out" id="signOutButton" type="button">Sign out</button>
+        <section class="transaction-history" aria-labelledby="transactionHistoryTitle">
+          <h3 id="transactionHistoryTitle">Recent transactions</h3>
+          <div id="transactionList" class="transaction-list">
+            <p class="transaction-empty">No transactions yet.</p>
+          </div>
+        </section>
       </section>
 
       <p class="account-footnote">Account profiles are private to the signed-in player.</p>
@@ -266,6 +276,10 @@
           <p class="arena-instructions">Click rock, paper, or scissors below. Then see how your move matches up against the computer.</p>
         </div>
         <div class="arena-header-actions">
+          <div class="wallet-pill" title="Carmichaels balance" aria-label="Carmichaels balance">
+            <span class="wallet-gem" aria-hidden="true">C</span>
+            <span><small>CARMICHAELS</small><strong id="headerBalance">1000</strong></span>
+          </div>
           <button class="settings-trigger account-trigger" id="accountButton" type="button" aria-label="Open account" aria-haspopup="dialog" aria-controls="accountDialog" title="Account">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4.42 0-8 2.24-8 5v1h16v-1c0-2.76-3.58-5-8-5Z" />

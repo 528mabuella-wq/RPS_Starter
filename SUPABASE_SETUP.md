@@ -28,6 +28,18 @@ never put a secret or service-role key in this project.
    project or confirm the sign-up email before signing in. Keep email
    confirmation enabled for a public deployment.
 
+## Stage 3: Carmichaels setup
+
+Rerun [`supabase/schema.sql`](./supabase/schema.sql) after Stage 2 setup. It
+adds a 1000-Carmichaels starting balance to player profiles, a private
+transaction ledger, and an atomic database RPC for future approved balance
+deductions.
+
+New profiles receive 1000 Carmichaels. Existing profile rows receive the
+same starting balance when the migration adds the new column. Transaction rows
+are readable only by their own player. Direct profile balance updates and
+anonymous/public RPC calls are blocked.
+
 ## Run and verify locally
 
 Serve the project over HTTP (ES modules do not work when opening the HTML file
