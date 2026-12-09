@@ -153,3 +153,15 @@ Open `http://localhost:8000`, create an account, and confirm the email if
 required. Verify that the account signs in, the display name appears in the
 game, the profile name can be changed, signing out returns to guest mode, and
 signing back in or refreshing restores the saved profile.
+
+## Open the published game
+
+This repository is already published with GitHub Pages from the `main` branch.
+The Supabase project URL is an API endpoint, not the game's website address.
+Open the game here:
+
+`https://528mabuella-wq.github.io/RPS_Starter/`
+
+In Supabase Authentication settings, set the site URL and allowed redirect
+URLs to that game address. Keep the Supabase project URL and publishable key in
+`supabase-config.js`. Changes pushed to `main` update the published site.

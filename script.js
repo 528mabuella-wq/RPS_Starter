@@ -145,25 +145,8 @@ function configurePlayMode(mode) {
     document.getElementById('wagerInput').max = publicMode ? '100000000' : '100000';
     document.querySelector('.score-computer .score-label').textContent =
         publicMode ? 'OPPONENT' : 'COMPUTER';
-    document.querySelector('.score-computer .score-caption').textContent =
-        publicMode ? 'OPPONENT SCORE' : 'CPU SCORE';
     document.getElementById('opponentLabel').textContent =
         publicMode ? 'OPPONENT' : 'THE MACHINE';
-    document.getElementById('computerImg').alt =
-        publicMode ? "Opponent's choice" : 'Computer choice';
-    document.querySelector('.fighter-tag-cpu').textContent =
-        publicMode ? 'PLAYER 2' : 'CPU';
-    document.getElementById('opponentMoveCaption').textContent =
-        publicMode ? "OPPONENT'S MOVE" : "COMPUTER'S MOVE";
-    document.querySelector('.matchup-explainer').textContent = publicMode
-        ? "Your move is revealed against your opponent's move."
-        : 'Your move is revealed against the computer’s move.';
-    document.getElementById('battleStage').setAttribute(
-        'aria-label',
-        publicMode
-            ? 'Your move versus your opponent’s move'
-            : "Your move versus the computer's move"
-    );
     document.querySelector('.arena-title').textContent =
         publicMode ? 'Find a challenger' : 'Choose your attack';
     document.querySelector('.arena-instructions').textContent = publicMode
