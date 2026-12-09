@@ -369,6 +369,10 @@ function renderDailyRewardTrack() {
             ? `${rewardItem.rarity} ${rewardItem.item_type} · ${stateLabel}`
             : stateLabel;
         card.appendChild(statusLabelElement);
+        if (isCurrentDay) {
+            dailyRewardsClaim.classList.add('daily-reward-day-claim');
+            card.appendChild(dailyRewardsClaim);
+        }
         dailyRewardsGrid.appendChild(card);
     });
 }
