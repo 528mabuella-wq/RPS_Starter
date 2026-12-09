@@ -3843,6 +3843,56 @@ body.battle-active .battle-sparks {
   box-shadow: 0 0 16px rgba(255, 209, 102, 0.08);
 }
 
+.daily-reward-card-claim {
+  justify-self: start;
+  padding: 4px 9px;
+  border: 1px solid rgba(104, 239, 166, 0.58);
+  border-radius: 999px;
+  background: rgba(47, 190, 112, 0.2);
+  color: #a4ffd0;
+  font: inherit;
+  font-size: 0.52rem;
+  font-weight: 900;
+  line-height: 1.1;
+  cursor: pointer;
+  animation: daily-reward-claim-pop 320ms cubic-bezier(0.2, 0.8, 0.25, 1) both;
+}
+
+.daily-reward-card-claim:hover,
+.daily-reward-card-claim:focus-visible {
+  border-color: #8dffc0;
+  background: rgba(47, 190, 112, 0.36);
+  color: #d6ffe8;
+}
+
+.daily-reward-card-claim:focus-visible {
+  outline: 2px solid #8dffc0;
+  outline-offset: 2px;
+}
+
+.daily-reward-card-claim:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@keyframes daily-reward-claim-pop {
+  from {
+    opacity: 0;
+    transform: translateY(5px) scale(0.82);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .daily-reward-card-claim {
+    animation: none;
+  }
+}
+
 .daily-reward-day > span {
   color: var(--muted-color);
   font-size: 0.48rem;
@@ -3895,13 +3945,6 @@ body.battle-active .battle-sparks {
   line-height: 1.5;
 }
 
-.daily-rewards-footer > div {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 8px;
-}
-
-.daily-rewards-claim,
 .daily-rewards-sign-in {
   min-height: 40px;
   padding: 0 13px;
@@ -3913,13 +3956,6 @@ body.battle-active .battle-sparks {
   font-size: 0.68rem;
   font-weight: 900;
   cursor: pointer;
-}
-
-.daily-rewards-claim:disabled {
-  border-color: rgba(174, 178, 195, 0.16);
-  background: rgba(174, 178, 195, 0.06);
-  color: #81899a;
-  cursor: not-allowed;
 }
 
 .daily-rewards-sign-in[hidden] {
@@ -4102,13 +4138,8 @@ body.battle-active .battle-sparks {
     flex-direction: column;
   }
 
-  .daily-rewards-footer > div {
-    width: 100%;
-  }
-
-  .daily-rewards-claim,
-  .daily-rewards-sign-in {
-    flex: 1;
+  .daily-rewards-footer > .daily-rewards-sign-in {
+    align-self: stretch;
   }
 
   .quest-board-footer {

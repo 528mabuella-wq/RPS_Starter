@@ -40,7 +40,6 @@ const dailyRewardsCycle = document.getElementById('dailyRewardsCycle');
 const dailyRewardsStatus = document.getElementById('dailyRewardsStatus');
 const dailyRewardsMessage = document.getElementById('dailyRewardsMessage');
 const dailyRewardsGrid = document.getElementById('dailyRewardsGrid');
-const dailyRewardsClaim = document.getElementById('dailyRewardsClaim');
 const dailyRewardsSignIn = document.getElementById('dailyRewardsSignIn');
 const recoveryBalance = document.getElementById('recoveryBalance');
 const recoveryCoin = document.getElementById('recoveryCoin');
@@ -94,6 +93,7 @@ let dailyRewardStatus = null;
 let dailyRewardTimer = null;
 let dailyRewardClockOffset = 0;
 let dailyRewardStatusError = false;
+let claimingDailyReward = false;
 let dailyQuestStatus = null;
 let dailyQuestTimer = null;
 let dailyQuestClockOffset = 0;
@@ -220,12 +220,10 @@ function updateDailyRewardCountdown() {
             dailyRewardReadyBadge.textContent = 'SIGN IN';
             dailyRewardButton.classList.remove('is-ready');
             dailyRewardsStatus.textContent = 'Sign in to claim rewards and save your progress.';
-            dailyRewardsClaim.hidden = true;
             dailyRewardsSignIn.hidden = false;
             return;
         }
 
-        dailyRewardsClaim.hidden = false;
         dailyRewardsSignIn.hidden = true;
         if (!dailyRewardStatus) {
             if (dailyRewardStatusError) {
@@ -235,8 +233,6 @@ function updateDailyRewardCountdown() {
                 dailyRewardReadyBadge.hidden = false;
                 dailyRewardButton.classList.remove('is-ready');
                 dailyRewardsStatus.textContent = 'Your reward status could not be loaded.';
-                dailyRewardsClaim.disabled = true;
-                dailyRewardsClaim.textContent = 'Rewards unavailable';
                 return;
             }
             dailyRewardButtonTitle.textContent = 'Daily rewards';
@@ -245,8 +241,6 @@ function updateDailyRewardCountdown() {
             dailyRewardReadyBadge.hidden = false;
             dailyRewardButton.classList.remove('is-ready');
             dailyRewardsStatus.textContent = 'Loading your reward track…';
-            dailyRewardsClaim.disabled = true;
-            dailyRewardsClaim.textContent = 'Loading rewards…';
             return;
         }
 
@@ -275,8 +269,6 @@ function updateDailyRewardCountdown() {
             dailyRewardButton.classList.add('is-ready');
             dailyRewardsStatus.textContent =
                 `Day ${day} is ready. Claim ${rewardLabel}.`;
-            dailyRewardsClaim.disabled = dailyRewardTrack.length !== 30;
-            dailyRewardsClaim.textContent = `Claim Day ${day}`;
         } else if (cycleComplete) {
             dailyRewardButtonTitle.textContent = 'Track complete';
             dailyRewardButtonStatus.textContent = `Next track in ${countdown}`;
@@ -284,8 +276,6 @@ function updateDailyRewardCountdown() {
             dailyRewardButton.classList.remove('is-ready');
             dailyRewardsStatus.textContent =
                 `All 30 days claimed. Cycle ${cycle} starts in ${countdown}.`;
-            dailyRewardsClaim.disabled = true;
-            dailyRewardsClaim.textContent = `Next cycle in ${countdown}`;
         } else {
             dailyRewardButtonTitle.textContent = 'Daily rewards';
             dailyRewardButtonStatus.textContent = `Day ${day} unlocks in ${countdown}`;
@@ -293,8 +283,6 @@ function updateDailyRewardCountdown() {
             dailyRewardButton.classList.remove('is-ready');
             dailyRewardsStatus.textContent =
                 `Day ${day} unlocks in ${countdown}.`;
-            dailyRewardsClaim.disabled = true;
-            dailyRewardsClaim.textContent = `Next reward in ${countdown}`;
         }
 
         dailyRewardReadyBadge.hidden = false;
@@ -369,8 +357,68 @@ function renderDailyRewardTrack() {
             ? `${rewardItem.rarity} ${rewardItem.item_type} · ${stateLabel}`
             : stateLabel;
         card.appendChild(statusLabelElement);
+        if (isReady) {
+            const claimButton = document.createElement('button');
+            claimButton.className = 'daily-reward-card-claim';
+            claimButton.type = 'button';
+            claimButton.textContent = claimingDailyReward ? 'Claiming…' : 'Claim';
+            claimButton.disabled = dailyRewardTrack.length !== 30 || claimingDailyReward;
+            claimButton.setAttribute('aria-label', `Claim Day ${day} reward`);
+            claimButton.addEventListener('click', () => {
+                void claimDailyReward();
+            });
+            card.appendChild(claimButton);
+        }
         dailyRewardsGrid.appendChild(card);
     });
+}
+
+async function claimDailyReward() {
+    if (claimingDailyReward) return;
+    if (!currentUser || !dailyRewardStatus?.is_ready) {
+        setDailyRewardMessage('Your next daily reward is not ready to claim yet.', 'error');
+        return;
+    }
+
+    const claimingUser = currentUser;
+    claimingDailyReward = true;
+    renderDailyRewards();
+    try {
+        const { data, error } = await supabaseClient.rpc('claim_daily_reward');
+        if (error) throw error;
+        if (currentUser?.id !== claimingUser.id) return;
+
+        const rewardDescription = formatDailyRewardLabel(
+            data.reward_amount,
+            data.reward_item
+        );
+        const duplicateNote = data.reward_item?.already_owned
+            ? ` You already own ${data.reward_item.name}, so you also received the Carmichaels.`
+            : '';
+        setDailyRewardMessage(
+            `Day ${data.day_number} claimed! You earned ${rewardDescription}.${duplicateNote}`,
+            'success'
+        );
+        try {
+            await window.refreshCarmichaels();
+        } catch (error) {
+            console.error('Daily reward was claimed, but the wallet display could not refresh.', error);
+            setDailyRewardMessage(
+                'Reward claimed, but the wallet display could not refresh. Try reopening your account.',
+                'error'
+            );
+        }
+        await loadDailyRewardStatus(claimingUser);
+    } catch (error) {
+        console.error('Daily reward claim failed.', error);
+        setDailyRewardMessage(error.message || 'The daily reward could not be claimed.', 'error');
+        if (currentUser?.id === claimingUser.id) {
+            await loadDailyRewardStatus(claimingUser);
+        }
+    } finally {
+        claimingDailyReward = false;
+        renderDailyRewards();
+    }
 }
 
 function renderDailyRewards() {
@@ -1888,52 +1936,6 @@ document.getElementById('dailyRewardsClose').addEventListener('click', function 
 dailyRewardsSignIn.addEventListener('click', function () {
     dailyRewardsDialog.close();
     accountDialog.showModal();
-});
-
-dailyRewardsClaim.addEventListener('click', async function () {
-    if (!currentUser || !dailyRewardStatus?.is_ready) {
-        setDailyRewardMessage('Your next daily reward is not ready to claim yet.', 'error');
-        return;
-    }
-
-    const claimingUser = currentUser;
-    dailyRewardsClaim.disabled = true;
-    dailyRewardsClaim.textContent = 'Claiming…';
-    try {
-        const { data, error } = await supabaseClient.rpc('claim_daily_reward');
-        if (error) throw error;
-        if (currentUser?.id !== claimingUser.id) return;
-
-        const rewardDescription = formatDailyRewardLabel(
-            data.reward_amount,
-            data.reward_item
-        );
-        const duplicateNote = data.reward_item?.already_owned
-            ? ` You already own ${data.reward_item.name}, so you also received the Carmichaels.`
-            : '';
-        setDailyRewardMessage(
-            `Day ${data.day_number} claimed! You earned ${rewardDescription}.${duplicateNote}`,
-            'success'
-        );
-        try {
-            await window.refreshCarmichaels();
-        } catch (error) {
-            console.error('Daily reward was claimed, but the wallet display could not refresh.', error);
-            setDailyRewardMessage(
-                'Reward claimed, but the wallet display could not refresh. Try reopening your account.',
-                'error'
-            );
-        }
-        await loadDailyRewardStatus(claimingUser);
-    } catch (error) {
-        console.error('Daily reward claim failed.', error);
-        setDailyRewardMessage(error.message || 'The daily reward could not be claimed.', 'error');
-        if (currentUser?.id === claimingUser.id) {
-            await loadDailyRewardStatus(claimingUser);
-        }
-    } finally {
-        renderDailyRewards();
-    }
 });
 
 questBoardButton.addEventListener('click', async function () {
